@@ -1,0 +1,6 @@
+id,type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct,back,explanation,image_url,tags,match
+example-single,single,Which planet is known as the Red Planet?,Mars,Venus,Jupiter,Mercury,,,A,,Mars is the fourth planet.,https://example.com/mars.jpg,space|astronomy,
+example-multi,multi,Which of these are prime numbers?,2,4,5,9,,,A;C,,2 and 5 are prime.,,math,
+example-truefalse,truefalse,The Pacific Ocean is the largest ocean on Earth.,,,,,,,true,,True by area.,,geography,
+example-fill,fill,The capital of Poland is __.,,,,,,,Warszawa|Warsaw,,Also accepted in English.,,geography|capitals,exact
+example-flashcard,flashcard,What is the capital of France?,,,,,,,,Paris,,,geography,

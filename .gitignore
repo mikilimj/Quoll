@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+web/node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+web/dist/
+server/bin/
+*.exe
+
+# Local data and secrets
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+secret.key
+.env
+.env.*
+!.env.example
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+.tmp/
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local toolchains and release artifacts
+.tools/
+release/
