@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { aiErrors, en } from "../app/en";
-import example from "../../../shared/examples/quoll-example.csv?raw";
 import promptTemplate from "../../../shared/examples/quoll-csv-prompt.txt?raw";
 
 const settingsSchema = z.object({
@@ -32,10 +31,7 @@ export interface AiClient {
 
 const storageKey = "quoll.ai.settings";
 const defaults = { baseUrl: "", model: "", sendImages: true, key: "" };
-const providerInstructions = `${promptTemplate.split("\nSource material and instructions:")[0].trim()}
-
-Example CSV (use blank IDs in your output):
-${example.trim()}`;
+const providerInstructions = promptTemplate.split("\nSource material and instructions:")[0].trim();
 const providerJsonLimit = 2 * 1024 * 1024;
 const settingsJsonLimit = 16 * 1024;
 const timeoutMilliseconds = 120_000;

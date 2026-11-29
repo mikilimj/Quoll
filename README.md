@@ -52,7 +52,7 @@ devices, browsers, addresses, or installations.
 | --- | --- |
 | Learn Study, Test, CSV import, AI, and backups | [User guide](docs/USER-GUIDE.md) |
 | Try a ready-made quiz | [Example CSV](shared/examples/quoll-example.csv) |
-| Ask an external chatbot to write a CSV | [CSV instructions](shared/examples/quoll-csv-prompt.txt) |
+| Ask an external chatbot to write a CSV | [AI CSV guide](shared/examples/quoll-csv-prompt.txt) |
 | Run a shared or account-based installation | [Self-hosting guide](docs/SELF-HOSTING.md) |
 | Build or change the app | [Contributing guide](CONTRIBUTING.md) |
 | Report a bug or suggest an improvement | [GitHub issues](https://github.com/mikilimj/Quoll/issues) |
