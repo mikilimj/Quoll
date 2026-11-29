@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useParams } from "react-router";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router";
 import { QuizEditor } from "../features/editor";
 import { ImportQuiz } from "../features/import";
 import { Library, QuizDetail } from "../features/library";
@@ -30,6 +30,7 @@ export function App({ data, extension }: { data: DataRepository; extension?: Ext
         <Route path="/quiz/:id/edit" element={<QuizRoute data={data} render={(record) => <QuizEditor data={data} record={record} />} />} />
         <Route path="/quiz/:id/study" element={<QuizRoute data={data} render={(record) => <Study data={data} record={record} />} />} />
         <Route path="/quiz/:id/test" element={<QuizRoute data={data} render={(record) => <TestQuiz data={data} record={record} />} />} />
+        <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="/settings" element={<Settings data={data} additional={<>{extension?.settings}<Install /></>} />} />
         {extension?.users && <Route path="/admin/users" element={extension.users} />}
         <Route path="*" element={<NotFound />} />

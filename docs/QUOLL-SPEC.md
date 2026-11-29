@@ -824,6 +824,7 @@ Base path: `/api`. JSON in/out. Errors:
 | `PUT` | `/api/quizzes/:id` | Replace a quiz. |
 | `DELETE` | `/api/quizzes/:id` | Delete a quiz. |
 | `GET` | `/api/progress` | Own card states; optional `quizId`. |
+| `PUT` | `/api/progress/settings` | Change the account’s daily limits and IANA time zone. |
 | `PUT` | `/api/progress/:quizId/:itemId` | Upsert one card + review entry. |
 | `POST` | `/api/progress/batch` | Submit a test's reviews atomically. |
 | `GET` | `/api/ai/settings` | AI config without the key. |

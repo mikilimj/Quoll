@@ -8,13 +8,16 @@ export default defineConfig({
   testMatch: "**/*.pw.ts",
   use: { trace: "retain-on-failure" },
   projects: selfHosted
-    ? [{ name: "auth-off", testMatch: "**/shared.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4174/" } }]
+    ? [
+      { name: "auth-off", testMatch: "**/shared.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4174/" } },
+      { name: "auth-on", testMatch: "**/accounts.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4175/" } },
+    ]
     : [{ name: "pages", testMatch: "**/browser.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4173/Quoll/" } }],
-  webServer: selfHosted ? [{
-    command: "node e2e/run-server.mjs 4174 off",
-    url: "http://127.0.0.1:4174/api/health",
-    gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
-  }] : [{
+  webServer: selfHosted ? [4174, 4175].map((port) => ({
+    command: `node e2e/run-server.mjs ${port} ${port === 4174 ? "off" : "on"}`,
+    url: `http://127.0.0.1:${port}/api/health`,
+    gracefulShutdown: { signal: "SIGTERM" as const, timeout: 3000 },
+  })) : [{
     command: "pnpm build:pages && pnpm exec vite preview --mode pages --outDir dist-pages --host 127.0.0.1 --port 4173 --strictPort",
     url: "http://127.0.0.1:4173/Quoll/",
   }],
