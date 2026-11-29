@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -82,7 +83,7 @@ func insertQuiz(ctx context.Context, db quizWriter, owner string, q quiz) error 
 		return err
 	}
 	result, err := db.ExecContext(ctx, `INSERT INTO quizzes (id, owner_id, title, description, tags_json, data_json, schema_version, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`, q.ID, owner, q.Title, q.description, string(tags), string(q.data), q.SchemaVersion, q.createdAt.UnixMilli(), q.updatedAt.UnixMilli())
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, id) DO NOTHING`, q.ID, owner, q.Title, q.description, string(tags), string(q.data), q.SchemaVersion, q.createdAt.UnixMilli(), q.updatedAt.UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -109,18 +110,32 @@ func (s *Server) changeQuiz(ctx context.Context, owner, id, ifMatch string, repl
 	if replacement == nil {
 		_, err = tx.ExecContext(ctx, `DELETE FROM quizzes WHERE owner_id = ? AND id = ?`, owner, id)
 	} else {
-		q := *replacement
-		tags, marshalErr := json.Marshal(q.Tags)
-		if marshalErr != nil {
-			return marshalErr
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE quizzes SET id = ?, title = ?, description = ?, tags_json = ?, data_json = ?, schema_version = ?, created_at = ?, updated_at = ?
-			WHERE owner_id = ? AND id = ?`, q.ID, q.Title, q.description, string(tags), string(q.data), q.SchemaVersion, q.createdAt.UnixMilli(), q.updatedAt.UnixMilli(), owner, id)
+		err = updateQuiz(ctx, tx, owner, data, *replacement)
 	}
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func updateQuiz(ctx context.Context, tx *sql.Tx, owner string, data json.RawMessage, q quiz) error {
+	if string(data) == string(q.data) {
+		return nil
+	}
+	var previous quiz
+	if err := jsonv2.Unmarshal(data, &previous); err != nil {
+		return err
+	}
+	if err := reconcileAnswers(ctx, tx, owner, previous, q); err != nil {
+		return err
+	}
+	tags, err := json.Marshal(q.Tags)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE quizzes SET id = ?, title = ?, description = ?, tags_json = ?, data_json = ?, schema_version = ?, created_at = ?, updated_at = ?
+		WHERE owner_id = ? AND id = ?`, q.ID, q.Title, q.description, string(tags), string(q.data), q.SchemaVersion, q.createdAt.UnixMilli(), q.updatedAt.UnixMilli(), owner, previous.ID)
+	return err
 }
 
 func quizETag(data []byte) string {

@@ -25,8 +25,11 @@ func main() {
 }
 
 func run() (runErr error) {
+	if len(os.Args) > 1 && os.Args[1] == "admin-reset" {
+		return adminReset(os.Args[2:])
+	}
 	if len(os.Args) != 1 {
-		return fmt.Errorf("usage: quoll")
+		return fmt.Errorf("usage: quoll [admin-reset]")
 	}
 	cfg, err := server.EnvConfig(os.Getenv, version)
 	if err != nil {

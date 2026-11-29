@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,9 +30,12 @@ type User struct {
 }
 
 type Server struct {
-	cfg   Config
-	db    *sql.DB
-	admin User
+	cfg       Config
+	db        *sql.DB
+	admin     User
+	now       func() time.Time
+	hashSlots chan struct{}
+	limits    requestLimits
 }
 
 func Open(ctx context.Context, cfg Config) (*Server, error) {
@@ -39,13 +43,32 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	if cfg.AuthEnabled {
-		return nil, fmt.Errorf("AUTH=on requires a build with account support")
-	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
-	path, err := filepath.Abs(filepath.Join(cfg.DataDir, "quoll.db"))
+	db, err := openDatabase(cfg.DataDir, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, db, cfg.AdminUser); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize SQLite: %w", err)
+	}
+	s := &Server{cfg: cfg, db: db, admin: User{ID: adminID, Username: cfg.AdminUser, Role: "admin"},
+		now: time.Now, hashSlots: make(chan struct{}, 4)}
+	password, err := s.applyAuthMode(ctx)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize authentication: %w", err)
+	}
+	if password != "" {
+		slog.Info("Generated Admin password", "username", s.admin.Username, "password", password)
+	}
+	return s, nil
+}
+
+func openDatabase(dataDir string, existing bool) (*sql.DB, error) {
+	path, err := filepath.Abs(filepath.Join(dataDir, "quoll.db"))
 	if err != nil {
 		return nil, err
 	}
@@ -53,17 +76,16 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000&_txlock=immediate"}
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=foreign_keys(ON)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"}
+	if existing {
+		dsn.RawQuery += "&mode=rw"
+	}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err := migrate(ctx, db, cfg.AdminUser); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("initialize SQLite: %w", err)
-	}
-	return &Server{cfg: cfg, db: db, admin: User{ID: adminID, Username: cfg.AdminUser, Role: "admin"}}, nil
+	return db, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB, username string) error {
@@ -110,7 +132,7 @@ func migrate(ctx context.Context, db *sql.DB, username string) error {
 		WHERE users.username <> excluded.username COLLATE BINARY`, adminID, username, now, now); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES ('auth_mode', 'off') ON CONFLICT(key) DO UPDATE SET value = excluded.value`); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES ('auth_mode', 'off') ON CONFLICT(key) DO NOTHING`); err != nil {
 		return err
 	}
 	return tx.Commit()
