@@ -69,7 +69,7 @@ gzip for Pages and 147 kB for self-hosting.
 
 | Server mode | Quiz-list p95 | Slowest cold start |
 | --- | --- | --- |
-| Shared library | 2.3 ms | 19.7 ms |
-| Private accounts | 2.4 ms | 56.7 ms |
+| Shared library | 2.6 ms | 23.1 ms |
+| Private accounts | 2.3 ms | 67.0 ms |
 
 [ghcr-visibility]: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
