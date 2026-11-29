@@ -5,6 +5,10 @@ import a CSV, or optionally ask an AI provider to draft one. Study uses spaced
 repetition to decide what to review next; Test gives you a score and explains
 the answers.
 
+**[Open Quoll in your browser](https://mikilimj.github.io/Quoll/)** — no
+installation or account required. See the [user guide](docs/USER-GUIDE.md) to
+get started. Your library and progress stay in your browser profile.
+
 - Five item types: single choice, multiple choice, true/false, fill in the
   blank, and flashcards.
 - Works offline in browser mode, with no account or AI subscription required.

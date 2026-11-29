@@ -29,11 +29,13 @@ without credentials before publishing version tags or GitHub Release assets.
 
 ## GitHub Pages
 
-The Pages build uses the `/Quoll/` base and runs in browser-local mode. The
-workflow copies `index.html` to `404.html` for direct links to app routes. It
-builds an artifact on `main` while publication is disabled.
+The [public Pages app](https://mikilimj.github.io/Quoll/) is a release-candidate
+browser build. It uses the `/Quoll/` base and runs in browser-local mode. The
+workflow copies `index.html` to `404.html` for direct links to app routes.
+Pushes to `main` build an artifact and deploy it when `QUOLL_ENABLE_PAGES` is
+`true` (enabled for this repository).
 
-To publish after the release checks pass, choose **GitHub Actions** as the
+To configure publication in another repository, choose **GitHub Actions** as the
 source in **Settings → Pages**. Set the repository Actions variable
 `QUOLL_ENABLE_PAGES` to `true` and run the **GitHub Pages** workflow on `main`.
 The deployed app should open at `/Quoll/`, including a direct visit to an app
