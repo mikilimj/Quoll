@@ -12,7 +12,7 @@ export default defineConfig({
       { name: "auth-off", testMatch: "**/shared.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4174/" } },
       { name: "auth-on", testMatch: "**/accounts.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4175/" } },
     ]
-    : [{ name: "pages", testMatch: "**/browser.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4173/Quoll/" } }],
+    : [{ name: "pages", testMatch: ["**/browser.pw.ts", "**/ai.pw.ts"], use: { ...chromium, baseURL: "http://127.0.0.1:4173/Quoll/" } }],
   webServer: selfHosted ? [4174, 4175].map((port) => ({
     command: `node e2e/run-server.mjs ${port} ${port === 4174 ? "off" : "on"}`,
     url: `http://127.0.0.1:${port}/api/health`,
