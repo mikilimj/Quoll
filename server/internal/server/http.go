@@ -47,7 +47,7 @@ func (s *Server) Handler(web fs.FS) http.Handler {
 		_ = origin.AddTrustedOrigin(strings.TrimSuffix(s.cfg.PublicURL, "/"))
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		securityHeaders(w, s.requestHTTPS(r))
+		s.securityHeaders(w, s.requestHTTPS(r))
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 			if err := origin.Check(r); err != nil || !s.originAllowed(r) {
@@ -61,9 +61,13 @@ func (s *Server) Handler(web fs.FS) http.Handler {
 	})
 }
 
-func securityHeaders(w http.ResponseWriter, https bool) {
+func (s *Server) securityHeaders(w http.ResponseWriter, https bool) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://[::1]:*")
+	connect := "'self'"
+	if !s.cfg.AuthEnabled {
+		connect += " https: http://localhost:* http://127.0.0.1:* http://[::1]:*"
+	}
+	h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src "+connect)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")

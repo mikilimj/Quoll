@@ -25,17 +25,23 @@ if (import.meta.env.PROD) {
     notify();
   });
   if ("serviceWorker" in navigator) {
-    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`).then((registration) => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}service-worker.js`, {
+      updateViaCache: "none",
+    }).then((registration) => {
       function offer(worker: ServiceWorker) {
         if (!navigator.serviceWorker.controller || worker.state !== "installed") return;
         waiting = worker;
         notify();
       }
-      if (registration.waiting) offer(registration.waiting);
-      registration.addEventListener("updatefound", () => {
+      function watchInstallation() {
         const installing = registration.installing;
-        installing?.addEventListener("statechange", () => offer(installing));
-      });
+        if (!installing) return;
+        installing.addEventListener("statechange", () => offer(installing));
+        offer(installing);
+      }
+      if (registration.waiting) offer(registration.waiting);
+      watchInstallation();
+      registration.addEventListener("updatefound", watchInstallation);
     }).catch(() => {});
   }
 }

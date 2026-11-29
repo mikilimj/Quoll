@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
 
 permissions:
   contents: read
@@ -30,6 +30,23 @@ jobs:
       - run: pnpm typecheck
       - name: Build and test both web targets
         run: pnpm test
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Run the Pages browser tests
+        run: pnpm test:e2e
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - name: Build the embedded server
+        working-directory: .
+        run: |
+          pnpm --dir web exec vite build --outDir ../server/internal/server/dist --emptyOutDir
+          cd server
+          CGO_ENABLED=0 go build -tags webassets -o bin/quoll ./cmd/quoll
+      - name: Run the self-hosted browser tests
+        env:
+          QUOLL_E2E_SERVER: "1"
+        run: pnpm test:e2e
 
   server:
     runs-on: ubuntu-latest

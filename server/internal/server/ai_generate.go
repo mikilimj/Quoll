@@ -74,7 +74,11 @@ func (s *Server) aiGenerate(w http.ResponseWriter, r *http.Request) {
 	p := s.ai
 	requestLimit := int64(base64.StdEncoding.EncodedLen(p.imageBytes) + 6*(maxAIPromptBytes+maxAISourceBytes) + 4096)
 	var input aiGeneration
-	if !readJSON(w, r, &input, requestLimit) {
+	controller := http.NewResponseController(w)
+	_ = controller.SetReadDeadline(time.Now().Add(p.client.Timeout))
+	read := readJSON(w, r, &input, requestLimit)
+	_ = controller.SetReadDeadline(time.Time{})
+	if !read {
 		return
 	}
 	if len(input.Prompt) > maxAIPromptBytes || len(input.Source) > maxAISourceBytes || len(input.Images) > maxAIImages {

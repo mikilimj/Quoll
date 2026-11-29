@@ -12,13 +12,13 @@ import type { DataRepository, Progress, QuizRecord } from "../lib/repository";
 
 type Screen = { record: QuizRecord; data: DataRepository };
 
-function ItemPrompt({ item, heading }: { item: Item; heading?: "h2" | "h3" }) {
+function ItemPrompt({ item, heading, deferImage }: { item: Item; heading?: "h2" | "h3"; deferImage?: boolean }) {
   const Heading = heading ?? "h2";
   return <>
     <Heading className="review-prompt">{item.question}</Heading>
     {item.imageUrl && <>
       <p className="hint">{en.externalImage}</p>
-      <img className="quiz-image" src={item.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" />
+      <img className="quiz-image" src={item.imageUrl} alt="" referrerPolicy="no-referrer" loading={deferImage ? "lazy" : "eager"} fetchPriority={deferImage ? "auto" : "high"} />
     </>}
   </>;
 }
@@ -206,7 +206,7 @@ export function TestQuiz({ record, data }: Screen) {
       <ol className="result-list">
         {submitted.items.map(({ item, answer, correct }) => <li key={item.id}>
           <article className="surface stack">
-            <ItemPrompt item={item} />
+            <ItemPrompt item={item} deferImage />
             <strong>{correct ? en.correct : en.incorrect}</strong>
             <p>{en.yourAnswer} <span className="preserved">{answerText(item, answer)}</span></p>
             <p>{en.correctAnswer} <span className="preserved">{correctText(item)}</span></p>
@@ -218,7 +218,7 @@ export function TestQuiz({ record, data }: Screen) {
     </> : <form className="sections" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <ol className="result-list inline-list">{items.map((item) => <li key={item.id}>
         <article className="surface stack">
-          <ItemPrompt item={item} />
+          <ItemPrompt item={item} deferImage />
           <AnswerControl item={item} answer={answers.get(item.id)} disabled={attempted}
             change={(value) => setAnswers((current) => new Map(current).set(item.id, value))} />
         </article>

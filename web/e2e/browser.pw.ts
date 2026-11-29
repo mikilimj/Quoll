@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
 
@@ -111,4 +111,50 @@ test("only submitting a Test saves answered items and unanswered items affect th
   await expect(page.getByRole("status")).toContainText("1 of 4 correct");
   const after = JSON.parse((await backup(page)).toString()) as { reviews: unknown[] };
   expect(after.reviews).toHaveLength(1);
+});
+
+test("keyboard focus, touch targets and scaled text work at mobile width", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("./");
+
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  expect(await skip.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  for (const name of ["Import CSV", "New quiz"]) {
+    const size = await page.getByRole("link", { name }).boundingBox();
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+  const search = await page.getByRole("searchbox").boundingBox();
+  expect(search?.x).toBeGreaterThanOrEqual(0);
+  expect(search && search.x + search.width).toBeLessThanOrEqual(320);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("an updated app shell waits for explicit confirmation before reloading", async ({ page }) => {
+  const worker = new URL("../dist-pages/service-worker.js", import.meta.url);
+  const initial = await readFile(worker, "utf8");
+  await page.goto("./");
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBeTruthy();
+  try {
+    await writeFile(worker, initial + "\n// Playwright update candidate\n");
+    await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
+    await expect(page.getByText("Update available", { exact: true })).toBeVisible();
+    expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting))).toBeTruthy();
+
+    const reloaded = page.waitForEvent("load");
+    await page.getByRole("button", { name: "Reload to update" }).click();
+    await reloaded;
+    await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
+    await expect(page.getByText("Update available", { exact: true })).toHaveCount(0);
+  } finally {
+    await writeFile(worker, initial);
+  }
 });
