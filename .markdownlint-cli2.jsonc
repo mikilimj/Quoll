@@ -1,0 +1,7 @@
+{
+  "globs": ["*.md", "docs/**/*.md"],
+  "config": {
+    "MD013": { "code_blocks": false, "tables": false },
+    "MD060": false
+  }
+}

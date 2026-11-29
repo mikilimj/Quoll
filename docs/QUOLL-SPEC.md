@@ -572,7 +572,7 @@ environment and restarting.
 Each user has at most one `pending` password in addition to the `master`
 password.
 
-```
+```text
                  reset (generate 10 chars)
    master ─────────────────────────────────► master + pending
       ▲                                          │
@@ -1103,7 +1103,7 @@ docker run -d --name quoll \
 
 ## 24. Repository layout
 
-```
+```text
 .
 ├── README.md
 ├── LICENSE
@@ -1173,7 +1173,8 @@ Every phase ends with its tests green and a commit.
 | 6 | In-app AI: client and proxy, encrypted keys, image passthrough, SSRF guards | Mock-provider tests; E2E; size/SSRF tests | `feat(ai): external and in-app AI quiz generation` |
 | 7 | Polish: accessibility, mobile PWA, performance, docs, security review | Full suite; Lighthouse/axe; manual mobile checklist | `docs: finalize self-hosting, AI, and backup guides` |
 
-The current documentation commit is Phase 0's first half.
+Phase 0 started with the documentation scaffold and ends with the build and CI
+baseline.
 
 ## 26. Risks and mitigations
 

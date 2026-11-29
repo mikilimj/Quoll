@@ -6,6 +6,7 @@ web/node_modules/
 # Builds
 dist/
 web/dist/
+web/dist-pages/
 server/bin/
 *.exe
 
@@ -19,6 +20,7 @@ secret.key
 .env
 .env.*
 !.env.example
+!web/.env.pages
 
 # Test output
 coverage/

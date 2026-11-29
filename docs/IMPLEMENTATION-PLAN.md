@@ -6,9 +6,9 @@ until the same app supports offline use on GitHub Pages and self-hosting with
 either a shared library or private accounts.
 
 The repository contains the specification, glossary, six architecture decision
-records, and an example CSV. Phase 0 still needs its toolchain and CI setup.
-The product contract, terminology, and original phase numbering come from the
-[specification](QUOLL-SPEC.md), [glossary](../GLOSSARY.md), and [ADRs](adr/).
+records, and an example CSV. The product contract, terminology, and original
+phase numbering come from the [specification](QUOLL-SPEC.md),
+[glossary](../GLOSSARY.md), and [ADRs](adr/).
 
 ## Build order
 

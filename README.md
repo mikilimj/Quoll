@@ -8,7 +8,8 @@ There is no live multiplayer, no real-time play, and no gamification. Quoll is a
 focused study tool: CSV import, AI-assisted authoring, FSRS spaced repetition,
 and simple graded tests.
 
-> **Status:** design agreed, implementation not started.  
+> Phase 0 build and CI scaffold in place.
+>
 > **Name:** Quoll is a working name and is not yet legally cleared.
 
 ## Planned features
@@ -45,10 +46,41 @@ and simple graded tests.
 - **Deploy:** GitHub Pages, Docker/GHCR, systemd install script, Caddy/Tailscale/
   Cloudflare Tunnel docs.
 
-## Repository status
+## Development
 
-The repository currently contains the design documentation, implementation plan,
-and example CSV. Each implementation phase ends with a tested commit.
+Use Node.js 26.13.1 ([`.node-version`](.node-version)), pnpm 12.23.0
+([`web/package.json`](web/package.json)), and Go 1.27.4
+([`server/go.mod`](server/go.mod)). With Node installed, install pnpm with
+`npm install --global pnpm@12.23.0`.
+
+From the repository root, install the web dependencies and run the web checks.
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm lint:docs
+pnpm typecheck
+pnpm test
+```
+
+Run `pnpm dev` from `web/` to open the React scaffold locally. `pnpm test`
+runs both build commands and checks their asset paths. Run `pnpm build`
+to build for `/` in `web/dist/`, or `pnpm build:pages` to build for `/Quoll/`
+in `web/dist-pages/`.
+
+From the repository root, run the Go checks and build the scaffold binary.
+The Go tests include the example CSV's header and row widths.
+
+```sh
+cd server
+go vet ./...
+go test ./...
+go build -o bin/quoll ./cmd/quoll
+```
+
+[CI](.github/workflows/ci.yml) runs these checks on pull requests and pushes
+to `main`.
 
 ## Licence
 
