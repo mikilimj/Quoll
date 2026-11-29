@@ -114,7 +114,7 @@ test("offline study persists and a backup restores quizzes and reviews into a fr
       name: "backup.json", mimeType: "application/json", buffer: contents,
     });
     await other.getByRole("button", { name: "Restore backup" }).click();
-    await expect(other.getByRole("status")).toContainText("Backup restored");
+    await expect(other.getByRole("status").filter({ hasText: "Backup restored" })).toBeVisible();
     await other.goto(detailUrl);
     await expect(other.getByRole("heading", { name: "World facts", level: 1 })).toBeVisible();
     await other.getByRole("link", { name: "Study", exact: true }).click();
