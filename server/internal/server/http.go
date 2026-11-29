@@ -25,6 +25,8 @@ func (s *Server) Handler(web fs.FS) http.Handler {
 	api.HandleFunc("/api/quizzes/{id}", s.quiz)
 	api.HandleFunc("/api/backup", s.backup)
 	if s.cfg.AuthEnabled {
+		api.HandleFunc("/api/ai/settings", s.aiSettings)
+		api.HandleFunc("/api/ai/generate", s.aiGenerate)
 		api.HandleFunc("/api/auth/login", s.login)
 		api.HandleFunc("/api/auth/logout", s.logout)
 		api.HandleFunc("/api/auth/me", getOnly(s.me))
@@ -106,7 +108,7 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 		User        *User           `json:"user"`
 		Features    map[string]bool `json:"features"`
 		Version     string          `json:"version"`
-	}{"server", s.cfg.AuthEnabled, user, map[string]bool{}, s.cfg.Version})
+	}{"server", s.cfg.AuthEnabled, user, map[string]bool{"ai": s.ai != nil}, s.cfg.Version})
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

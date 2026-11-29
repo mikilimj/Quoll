@@ -10,6 +10,7 @@ import (
 )
 
 type Config struct {
+	ai                  aiConfig
 	Host, Port          string
 	DataDir, AdminUser  string
 	AdminPassword       string
@@ -34,6 +35,13 @@ func EnvConfig(getenv func(string) string, version string) (Config, error) {
 		cfg.AuthEnabled = true
 	default:
 		return Config{}, fmt.Errorf("AUTH must be off or on")
+	}
+	if cfg.AuthEnabled {
+		ai, err := readAIConfig(getenv)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.ai = ai
 	}
 	if value := getenv("SESSION_DAYS"); value != "" {
 		days, err := strconv.Atoi(value)

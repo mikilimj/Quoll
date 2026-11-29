@@ -483,13 +483,16 @@ Behaviour:
 ### 12.3 Provider compatibility
 
 - OpenAI-compatible `POST {baseUrl}/chat/completions`.
-- Known-good: OpenAI, OpenRouter, Groq, local Ollama/LM Studio with an
-  OpenAI-compatible endpoint.
-- CORS differences are documented; the external-AI path is the fallback.
-- The server proxy only accepts allowlisted hosts
-  (`AI_ALLOWED_HOSTS`), rejects private/link-local/metadata addresses unless
-  explicitly allowlisted, does not follow redirects, and has request/response
-  size and time limits. This prevents the proxy from becoming an SSRF tool.
+- The proxy supports OpenAI-compatible cloud providers such as OpenAI,
+  OpenRouter, and Groq. Browser-direct requests require the provider to accept
+  the app's origin through CORS. The browser can also connect to a loopback
+  provider such as Ollama or LM Studio. The external AI flow is available when
+  provider capabilities or CORS settings prevent in-app generation.
+- The authenticated server proxy requires HTTPS and an exact host listed in
+  `AI_ALLOWED_HOSTS`. Every resolved address must be public. The proxy rejects
+  private, link-local, and metadata destinations and pins the vetted address
+  at connection time. It forbids redirects and limits request and response
+  sizes and provider timeouts.
 
 ## 13. Study, Test, and Review
 
@@ -1282,8 +1285,8 @@ difficulty, and topics before sending it to a provider.
 | `PUBLIC_URL` | unset | Canonical HTTPS URL; controls secure cookies. |
 | `TRUSTED_PROXIES` | unset | CIDRs allowed to set forwarded headers. |
 | `AI_ALLOWED_HOSTS` | `api.openai.com,openrouter.ai,api.groq.com` | Proxy allowlist. |
-| `AI_MAX_IMAGE_MB` | `20` | Transient AI request image cap. |
-| `AI_TIMEOUT_SECONDS` | `120` | Provider timeout. |
+| `AI_MAX_IMAGE_MB` | `20` | Combined decoded image cap (1–20 MiB). |
+| `AI_TIMEOUT_SECONDS` | `120` | Provider timeout (1–120 seconds). |
 | `SESSION_DAYS` | `30` | Session lifetime. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 

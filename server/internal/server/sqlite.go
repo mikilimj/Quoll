@@ -30,6 +30,7 @@ type User struct {
 }
 
 type Server struct {
+	ai        *aiProxy
 	cfg       Config
 	db        *sql.DB
 	admin     User
@@ -56,6 +57,13 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	s := &Server{cfg: cfg, db: db, admin: User{ID: adminID, Username: cfg.AdminUser, Role: "admin"},
 		now: time.Now, hashSlots: make(chan struct{}, 4)}
+	if cfg.AuthEnabled {
+		s.ai, err = newAIProxy(cfg.DataDir, cfg.ai)
+		if err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("initialize AI credential storage: %w", err)
+		}
+	}
 	password, err := s.applyAuthMode(ctx)
 	if err != nil {
 		_ = db.Close()
