@@ -187,12 +187,22 @@ export class BrowserRepository implements DataRepository {
     const quizzes = tx.objectStore("quizzes");
     const cards = tx.objectStore("progress");
     const reviews = tx.objectStore("reviewLog");
-    const jobs: Promise<unknown>[] = [];
-    if (includeLibrary) jobs.push(quizzes.clear(), ...backup.quizzes.map((quiz) => quizzes.add(quiz)));
-    await Promise.all([
-      tx.done, ...jobs, cards.clear(), ...backup.cards.map((card) => cards.add(card)),
-      reviews.clear(), ...backup.reviews.map((review) => reviews.add(review)),
-      tx.objectStore("settings").put(backup.settings, settingsKey),
-    ]);
+    const jobs: Promise<unknown>[] = [tx.done];
+    try {
+      if (includeLibrary) {
+        jobs.push(quizzes.clear());
+        for (const quiz of backup.quizzes) jobs.push(quizzes.add(quiz));
+      }
+      jobs.push(cards.clear());
+      for (const card of backup.cards) jobs.push(cards.add(card));
+      jobs.push(reviews.clear());
+      for (const review of backup.reviews) jobs.push(reviews.add(review));
+      jobs.push(tx.objectStore("settings").put(backup.settings, settingsKey));
+      await Promise.all(jobs);
+    } catch (error) {
+      try { tx.abort(); } catch { /* The request may already have aborted the transaction. */ }
+      await Promise.allSettled(jobs);
+      throw error;
+    }
   }
 }

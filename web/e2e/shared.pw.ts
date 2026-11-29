@@ -8,7 +8,7 @@ async function browserBackup(page: Page) {
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download JSON backup" }).click();
   const path = await (await downloaded).path();
-  return JSON.parse(await readFile(path!, "utf8")) as { reviews: unknown[]; quizzes: { title: string }[] };
+  return JSON.parse(await readFile(path!, "utf8")) as { cards: unknown[]; reviews: unknown[]; quizzes: { title: string }[] };
 }
 
 test("two browsers share quiz edits and keep independent study progress", async ({ browser, page, baseURL }) => {
@@ -59,4 +59,40 @@ test("the cached self-hosted shell explains when the API is unreachable", async 
   await context.setOffline(false);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+});
+
+test("a browser storage error rolls back both halves of a shared backup restore", async ({ page, request }) => {
+  const quiz = await readFile(new URL("../../shared/examples/quoll-example.json", import.meta.url), "utf8");
+  const created = await request.post("/api/quizzes", { data: JSON.parse(quiz) });
+  expect(created.ok()).toBeTruthy();
+  const { id } = await created.json() as { id: string };
+  await page.goto(`/quiz/${id}`);
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  await page.getByRole("radio", { name: "Mars" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  const before = await browserBackup(page);
+  expect(before.cards).toHaveLength(1);
+  expect(before.reviews).toHaveLength(1);
+
+  await page.getByLabel("Choose a JSON backup").setInputFiles({
+    name: "empty-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+      schemaVersion: 1, quizzes: [], cards: [], reviews: [],
+      settings: { newLimit: 0, reviewLimit: 0, timeZone: "UTC" },
+    })),
+  });
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args) {
+      if (this.name === "settings") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Simulated browser storage error", "DataError");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await page.getByRole("button", { name: "Restore backup" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Simulated browser storage error");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(await browserBackup(page)).toEqual(before);
 });
