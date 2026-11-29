@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "id": "b5987f80-3724-4c39-88be-9ef21b830000",
+  "title": "Quoll example quiz",
+  "tags": ["space", "astronomy", "math", "geography", "capitals"],
+  "items": [
+    {
+      "id": "b5987f80-3724-4c39-88be-9ef21b830001",
+      "type": "single",
+      "question": "Which planet is known as the Red Planet?",
+      "options": [
+        { "id": "A", "text": "Mars" },
+        { "id": "B", "text": "Venus" },
+        { "id": "C", "text": "Jupiter" },
+        { "id": "D", "text": "Mercury" }
+      ],
+      "correct": ["A"],
+      "explanation": "Mars is the fourth planet.",
+      "imageUrl": "https://example.com/mars.jpg"
+    },
+    {
+      "id": "b5987f80-3724-4c39-88be-9ef21b830002",
+      "type": "multi",
+      "question": "Which of these are prime numbers?",
+      "options": [
+        { "id": "A", "text": "2" },
+        { "id": "B", "text": "4" },
+        { "id": "C", "text": "5" },
+        { "id": "D", "text": "9" }
+      ],
+      "correct": ["A", "C"],
+      "explanation": "2 and 5 are prime."
+    },
+    {
+      "id": "b5987f80-3724-4c39-88be-9ef21b830003",
+      "type": "truefalse",
+      "question": "The Pacific Ocean is the largest ocean on Earth.",
+      "answer": true,
+      "explanation": "True by area."
+    },
+    {
+      "id": "b5987f80-3724-4c39-88be-9ef21b830004",
+      "type": "fill",
+      "question": "The capital of Poland is __.",
+      "accepted": ["Warszawa", "Warsaw"],
+      "match": "exact",
+      "explanation": "Also accepted in English."
+    },
+    {
+      "id": "b5987f80-3724-4c39-88be-9ef21b830005",
+      "type": "flashcard",
+      "question": "What is the capital of France?",
+      "back": "Paris"
+    }
+  ],
+  "createdAt": "2026-01-02T03:04:05.000Z",
+  "updatedAt": "2026-01-02T03:04:05.000Z"
+}

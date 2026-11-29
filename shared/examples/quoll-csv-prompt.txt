@@ -1,0 +1,24 @@
+Generate a quiz for Quoll. Output only UTF-8 CSV with the following header:
+
+id,type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct,back,explanation,image_url,tags,match
+
+- Write one row per item and leave id blank.
+- Use one of these item types: single, multi, truefalse, fill, flashcard.
+- For single and multi, use two to six options starting at option_a.
+- For single, put one option letter in correct. For multi, put at least two
+  option letters in correct, using a quoted comma list such as "A,C".
+- For truefalse, put true or false in correct.
+- For fill, put answers separated by | in correct. Use exact in match to keep
+  diacritics significant or loose to ignore them.
+- For flashcard, put the answer in back and leave correct empty.
+- Leave fields for other item types empty.
+- Separate tags with |. Use at most 20 distinct tags across the quiz.
+- If the source includes a relevant HTTPS image URL, put it in image_url.
+- Provide explanation when helpful.
+- Enclose any field containing a comma, line break, or double quote in double
+  quotes. Double any embedded double quote.
+
+Source material and instructions:
+<paste notes here>
+
+Generate <N> items at <difficulty> difficulty, covering <topics>.

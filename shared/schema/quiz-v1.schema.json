@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "id": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "title": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "description": {
+      "$ref": "#/$defs/__schema3"
+    },
+    "tags": {
+      "$ref": "#/$defs/__schema4"
+    },
+    "items": {
+      "$ref": "#/$defs/__schema6"
+    },
+    "createdAt": {
+      "$ref": "#/$defs/__schema19"
+    },
+    "updatedAt": {
+      "$ref": "#/$defs/__schema20"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "tags",
+    "items",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "type": "number",
+      "const": 1
+    },
+    "__schema1": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+    },
+    "__schema2": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "__schema3": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 2000
+    },
+    "__schema4": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema5"
+      },
+      "uniqueItems": true
+    },
+    "__schema5": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 50
+    },
+    "__schema6": {
+      "minItems": 1,
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema7"
+      },
+      "description": "Item UUIDs are unique within the quiz regardless of case."
+    },
+    "__schema7": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "question": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "explanation": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "imageUrl": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "type": {
+              "$ref": "#/$defs/__schema11"
+            },
+            "options": {
+              "$ref": "#/$defs/__schema12"
+            },
+            "correct": {
+              "$ref": "#/$defs/__schema15"
+            }
+          },
+          "required": [
+            "id",
+            "question",
+            "type",
+            "options",
+            "correct"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "question": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "explanation": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "imageUrl": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "type": {
+              "$ref": "#/$defs/__schema16"
+            },
+            "options": {
+              "$ref": "#/$defs/__schema12"
+            },
+            "correct": {
+              "$ref": "#/$defs/__schema17"
+            }
+          },
+          "required": [
+            "id",
+            "question",
+            "type",
+            "options",
+            "correct"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "question": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "explanation": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "imageUrl": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "type": {
+              "type": "string",
+              "const": "truefalse"
+            },
+            "answer": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "question",
+            "type",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "question": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "explanation": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "imageUrl": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "type": {
+              "type": "string",
+              "const": "fill"
+            },
+            "accepted": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema18"
+              }
+            },
+            "match": {
+              "type": "string",
+              "enum": [
+                "exact",
+                "loose"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "question",
+            "type",
+            "accepted",
+            "match"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "question": {
+              "$ref": "#/$defs/__schema8"
+            },
+            "explanation": {
+              "$ref": "#/$defs/__schema9"
+            },
+            "imageUrl": {
+              "$ref": "#/$defs/__schema10"
+            },
+            "type": {
+              "type": "string",
+              "const": "flashcard"
+            },
+            "back": {
+              "type": "string",
+              "pattern": "\\S",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "id",
+            "question",
+            "type",
+            "back"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema8": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "__schema9": {
+      "type": "string",
+      "minLength": 0,
+      "maxLength": 2000
+    },
+    "__schema10": {
+      "type": "string",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]:\\/\\/[^/?#\\\\\\s]+[^\\\\\\s]*$",
+      "maxLength": 2048
+    },
+    "__schema11": {
+      "type": "string",
+      "const": "single"
+    },
+    "__schema12": {
+      "minItems": 2,
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema13"
+      },
+      "description": "Option IDs are contiguous from A in display order."
+    },
+    "__schema13": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema14"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "__schema14": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F"
+      ]
+    },
+    "__schema15": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/__schema14"
+        }
+      ],
+      "items": false,
+      "minItems": 1,
+      "maxItems": 1,
+      "description": "The ID of an existing option."
+    },
+    "__schema16": {
+      "type": "string",
+      "const": "multi"
+    },
+    "__schema17": {
+      "minItems": 2,
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema14"
+      },
+      "uniqueItems": true,
+      "description": "The IDs of existing options."
+    },
+    "__schema18": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "__schema19": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    },
+    "__schema20": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    }
+  }
+}
