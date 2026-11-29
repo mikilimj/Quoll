@@ -31,6 +31,7 @@ and simple graded tests.
 | Document | Purpose |
 |---|---|
 | [Product & technical specification](docs/QUOLL-SPEC.md) | The complete design: architecture, schema, auth, deployment, testing, phases. |
+| [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | Build order, acceptance checks, and decisions to settle before each phase. |
 | [Glossary](GLOSSARY.md) | Canonical domain language. |
 | [Architecture decision records](docs/adr/) | Hard-to-reverse decisions and why they were made. |
 | [Example quiz CSV](shared/examples/quoll-example.csv) | The schema AI should imitate. |
@@ -46,9 +47,8 @@ and simple graded tests.
 
 ## Repository status
 
-The repository currently contains the design documentation and the example CSV.
-Implementation follows the phased plan in the specification, with a tested
-commit after each phase.
+The repository currently contains the design documentation, implementation plan,
+and example CSV. Each implementation phase ends with a tested commit.
 
 ## Licence
 
