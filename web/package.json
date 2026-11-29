@@ -10,17 +10,22 @@
     "typecheck": "tsc --noEmit",
     "test": "pnpm build && pnpm build:pages && vitest run",
     "build": "vite build",
-    "build:pages": "vite build --mode pages --outDir dist-pages"
+    "build:pages": "vite build --mode pages --outDir dist-pages",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "idb": "8.0.4",
     "papaparse": "5.7.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-router": "8.5.3",
     "ts-fsrs": "5.4.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
     "@types/node": "26.6.11",
     "@types/papaparse": "5.5.2",
     "@types/react": "19.3.3",

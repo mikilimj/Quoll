@@ -1,0 +1,230 @@
+import { useCallback, useId, useRef, useState } from "react";
+import { Link } from "react-router";
+import { en } from "../app/en";
+import { useResource, useTask } from "../app/hooks";
+import { ErrorText, QuizBack, ReadingError } from "../app/parts";
+import { gradeObjective, gradeTest, type ObjectiveAnswer, type ObjectiveItem } from "../domain/grading";
+import { newUuid, type Item } from "../domain/quiz";
+import {
+  answerSignature, getStudyQueue, reviewCard, type Rating, type ReviewOperation, type ReviewSource,
+} from "../domain/scheduling";
+import type { DataRepository, Progress, QuizRecord } from "../lib/repository";
+
+type Screen = { record: QuizRecord; data: DataRepository };
+
+function ItemPrompt({ item, heading }: { item: Item; heading?: "h2" | "h3" }) {
+  const Heading = heading ?? "h2";
+  return <>
+    <Heading className="review-prompt">{item.question}</Heading>
+    {item.imageUrl && <>
+      <p className="hint">{en.externalImage}</p>
+      <img className="quiz-image" src={item.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" />
+    </>}
+  </>;
+}
+
+function AnswerControl({ item, answer, change, disabled = false }: {
+  item: ObjectiveItem; answer?: ObjectiveAnswer; change: (answer: ObjectiveAnswer) => void; disabled?: boolean;
+}) {
+  const name = useId();
+  if (item.type === "fill") return <label className="field">{en.answer}
+    <input value={typeof answer === "string" ? answer : ""} disabled={disabled}
+      onChange={(event) => change(event.target.value)} autoComplete="off" /></label>;
+
+  return <fieldset disabled={disabled} className="choice-list">
+    <legend>{en.answer}</legend>
+    {item.type === "truefalse" ? [true, false].map((option) => <label className="choice" key={String(option)}>
+      <input type="radio" name={name} checked={answer === option} onChange={() => change(option)} />
+      {option ? en.yes : en.no}
+    </label>) : item.options.map((option) => {
+      const selected = Array.isArray(answer) ? answer as readonly string[] : [];
+      return <label className="choice" key={option.id}>
+        <input type={item.type === "multi" ? "checkbox" : "radio"} name={name}
+          checked={item.type === "multi" ? selected.includes(option.id) : answer === option.id}
+          onChange={(event) => change(item.type === "single" ? option.id : event.target.checked
+            ? [...selected, option.id] : selected.filter((id) => id !== option.id))} />{option.text}
+      </label>;
+    })}
+  </fieldset>;
+}
+
+function hasAnswer(answer: ObjectiveAnswer | undefined): answer is ObjectiveAnswer {
+  if (typeof answer === "string") return Boolean(answer.trim());
+  if (Array.isArray(answer)) return answer.length > 0;
+  return typeof answer === "boolean";
+}
+
+function answerText(item: ObjectiveItem, answer: ObjectiveAnswer | undefined): string {
+  if (!hasAnswer(answer)) return en.unanswered;
+  if (typeof answer === "boolean") return answer ? en.yes : en.no;
+  if (item.type === "fill") return String(answer);
+  if (item.type === "truefalse") return String(answer);
+  const ids = typeof answer === "string" ? [answer] : answer;
+  return item.options.filter((option) => ids.includes(option.id)).map((option) => option.text).join(", ");
+}
+
+function correctText(item: ObjectiveItem) {
+  if (item.type === "fill") return item.accepted.join(", ");
+  if (item.type === "truefalse") return item.answer ? en.yes : en.no;
+  return answerText(item, item.correct);
+}
+
+function operation(record: QuizRecord, progress: Progress, item: Item, rating: Rating, source: ReviewSource,
+  operationId: string, started: number, now = new Date()) {
+  return reviewCard({
+    quizId: record.quiz.id, item, rating, source, operationId, elapsedMs: Math.max(0, now.getTime() - started),
+    previous: progress.cards.find((card) => card.quizId === record.quiz.id && card.itemId === item.id
+      && card.answerSignature === answerSignature(item)),
+  }, now);
+}
+
+export function Study(screen: Screen) {
+  const load = useCallback(() => screen.data.progress(), [screen.data]);
+  const resource = useResource(load);
+  const { quiz } = screen.record;
+  return <section className="sections reading">
+    <QuizBack id={quiz.id} title={quiz.title} /><h1>{en.study}</h1>
+    {resource.value ? <StudySession {...screen} initial={resource.value} />
+      : <ReadingError error={resource.error} retry={resource.retry} />}
+  </section>;
+}
+
+function StudySession({ record, data, initial }: Screen & { initial: Progress }) {
+  const [progress, setProgress] = useState(initial);
+  const [ahead, setAhead] = useState(false);
+  const [visited, setVisited] = useState<string[]>([]);
+  const queue = getStudyQueue(record.quiz, progress.cards, progress.reviews, progress.settings, new Date());
+  const item = ahead ? queue.studyAhead.find((item) => !visited.includes(item.id)) : queue.due[0] ?? queue.newItems[0];
+
+  if (!item) return <div className="surface stack empty">
+    <img src={`${import.meta.env.BASE_URL}mascot.webp`} alt="" width="80" height="80" />
+    <h2>{en.caughtUp}</h2><p>{en.noDue}</p>
+    {queue.nextDueAt && <p className="muted">{en.nextDue} <time dateTime={queue.nextDueAt}>
+      {new Intl.DateTimeFormat("en", {
+        dateStyle: "medium", timeStyle: "short", timeZone: progress.settings.timeZone,
+      }).format(new Date(queue.nextDueAt))}
+    </time></p>}
+    {!ahead && queue.studyAhead.length > 0 && <div><button type="button" className="button" onClick={() => setAhead(true)}>
+      {en.ahead}</button></div>}
+  </div>;
+
+  return <StudyItem key={item.id} item={item}
+    save={async (rating, operationId, started) => {
+      await data.applyReviews(record, [operation(record, progress, item, rating, ahead ? "studyAhead" : "study", operationId, started)]);
+    }}
+    next={async () => {
+      setProgress(await data.progress());
+      if (ahead) setVisited((current) => [...current, item.id]);
+    }} />;
+}
+
+function StudyItem({ item, save, next }: {
+  item: Item;
+  save: (rating: Rating, operationId: string, started: number) => Promise<void>;
+  next: () => Promise<void>;
+}) {
+  const [answer, setAnswer] = useState<ObjectiveAnswer>();
+  const [shown, setShown] = useState(false);
+  const [feedback, setFeedback] = useState<boolean>();
+  const [operationId] = useState(() => newUuid());
+  const [started] = useState(() => Date.now());
+  const task = useTask();
+
+  return <article className="surface sections">
+    <ItemPrompt item={item} />
+    {item.type === "flashcard" ? <>
+      {!shown ? <div><button className="button primary" type="button" onClick={() => setShown(true)}>{en.reveal}</button></div>
+        : <>
+          <p className="feedback preserved">{item.back}</p>
+          {item.explanation && <p className="preserved">{item.explanation}</p>}
+          <div className="actions">
+            {([1, 2, 3, 4] as const).map((rating) => <button className="button" key={rating} type="button"
+              disabled={task.busy} onClick={() => void task.run(async () => {
+                await save(rating, operationId, started);
+                await next();
+              })}>{en.ratings[rating]}</button>)}
+          </div>
+        </>}
+    </> : <>
+      <form className="stack" onSubmit={(event) => {
+        event.preventDefault();
+        if (!hasAnswer(answer) || feedback !== undefined) return;
+        const grade = gradeObjective(item, answer);
+        void task.run(async () => {
+          await save(grade.rating, operationId, started);
+          setFeedback(grade.correct);
+        });
+      }}>
+        <AnswerControl item={item} answer={answer} change={setAnswer} disabled={feedback !== undefined || task.busy} />
+        {feedback === undefined && <div><button className="button primary" type="submit"
+          disabled={!hasAnswer(answer) || task.busy}>{en.submitAnswer}</button></div>}
+      </form>
+      {feedback !== undefined && <>
+        <div className={`feedback stack ${feedback ? "good" : ""}`} aria-live="polite">
+          <strong>{feedback ? en.correct : en.incorrect}</strong>
+          {!feedback && <p>{en.correctAnswer} <span className="preserved">{correctText(item)}</span></p>}
+          {item.explanation && <p className="preserved">{item.explanation}</p>}
+        </div>
+        <div><button className="button primary" type="button" disabled={task.busy}
+          onClick={() => void task.run(next)}>{en.continue}</button></div>
+      </>}
+    </>}
+    <ErrorText>{task.error}</ErrorText>
+  </article>;
+}
+
+export function TestQuiz({ record, data }: Screen) {
+  const [answers, setAnswers] = useState(new Map<string, ObjectiveAnswer>());
+  const [submitted, setSubmitted] = useState<ReturnType<typeof gradeTest>>();
+  const [started] = useState(() => Date.now());
+  const [attempted, setAttempted] = useState(false);
+  const operations = useRef<ReviewOperation[] | undefined>(undefined);
+  const task = useTask();
+  const { quiz } = record;
+  const items = quiz.items.filter((item): item is ObjectiveItem => item.type !== "flashcard");
+  if (!items.length) return <QuizBack id={quiz.id} title={quiz.title} />;
+
+  function submit() {
+    void task.run(async () => {
+      setAttempted(true);
+      const grade = gradeTest(quiz, new Map([...answers].filter(([, answer]) => hasAnswer(answer))));
+      if (!operations.current) {
+        const progress = await data.progress();
+        const now = new Date();
+        operations.current = grade.items.flatMap(({ item, rating }) =>
+          rating === undefined ? [] : [operation(record, progress, item, rating, "test", newUuid(), started, now)]);
+      }
+      await data.applyReviews(record, operations.current);
+      setSubmitted(grade);
+    });
+  }
+
+  return <section className="sections reading">
+    <QuizBack id={quiz.id} title={quiz.title} /><h1>{submitted ? en.testResults : en.test}</h1>
+    {submitted ? <>
+      <p className="feedback good" role="status">{en.score(submitted.correct, submitted.total)}</p>
+      <ol className="result-list">
+        {submitted.items.map(({ item, answer, correct }) => <li key={item.id}>
+          <article className="surface stack">
+            <ItemPrompt item={item} />
+            <strong>{correct ? en.correct : en.incorrect}</strong>
+            <p>{en.yourAnswer} <span className="preserved">{answerText(item, answer)}</span></p>
+            <p>{en.correctAnswer} <span className="preserved">{correctText(item)}</span></p>
+            {item.explanation && <p className="preserved">{item.explanation}</p>}
+          </article>
+        </li>)}
+      </ol>
+      <div><Link className="button primary" to={`/quiz/${quiz.id}`}>{quiz.title}</Link></div>
+    </> : <form className="sections" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <ol className="result-list inline-list">{items.map((item) => <li key={item.id}>
+        <article className="surface stack">
+          <ItemPrompt item={item} />
+          <AnswerControl item={item} answer={answers.get(item.id)} disabled={attempted}
+            change={(value) => setAnswers((current) => new Map(current).set(item.id, value))} />
+        </article>
+      </li>)}</ol>
+      <ErrorText>{task.error}</ErrorText>
+      <div><button className="button primary" type="submit" disabled={task.busy}>{en.submitTest}</button></div>
+    </form>}
+  </section>;
+}

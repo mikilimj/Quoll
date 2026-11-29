@@ -437,6 +437,11 @@ together. Tags are trimmed around `|` and combined in first-seen order.
   JSON backup to preserve those values.
 - The full JSON backup is the canonical restore format and includes quizzes,
   tags, settings, FSRS card state, and review log.
+- A version 1 backup contains the complete active library and progress. The
+  restore screen previews the totals and asks for confirmation. Restore
+  replaces the current library, settings, cards, and reviews after validating
+  the complete file, including IDs and item references. AI credentials are
+  excluded.
 
 ## 12. AI generation
 
