@@ -36,6 +36,14 @@ test("accounts have private libraries and signed-in progress follows the account
     await alice.getByRole("button", { name: "Save quiz" }).click();
     await expect(alice.getByRole("heading", { name: "Alice’s planets" })).toBeVisible();
     const quizUrl = alice.url();
+    await alice.getByRole("link", { name: "Test", exact: true }).click();
+    await alice.getByRole("button", { name: "Submit test" }).click();
+    await expect(alice.getByRole("status")).toContainText("0 of 1 correct");
+    await expect(alice.getByText("Unanswered", { exact: true })).toBeVisible();
+    const untouched = await alice.request.get("/api/progress");
+    expect(untouched.ok()).toBeTruthy();
+    expect(await untouched.json()).toMatchObject({ cards: [], reviews: [] });
+    await alice.goto(quizUrl);
     await alice.getByRole("link", { name: "Study", exact: true }).click();
     await alice.getByRole("radio", { name: "Mars" }).check();
     await alice.getByRole("button", { name: "Check answer" }).click();
@@ -54,8 +62,12 @@ test("accounts have private libraries and signed-in progress follows the account
     await expect(page.getByRole("heading", { name: "This quiz is no longer in your library." })).toBeVisible();
 
     await alice.getByRole("link", { name: "Settings" }).click();
-    await alice.getByLabel("Current password").fill(alicePassword);
+    await alice.getByLabel("Current password").fill("a-wrong-study-password");
     await alice.getByLabel("New password").fill("a-new-study-password");
+    await alice.getByRole("button", { name: "Change password", exact: true }).click();
+    await expect(alice.getByRole("alert")).toContainText("Incorrect current password");
+    await expect(alice.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
+    await alice.getByLabel("Current password").fill(alicePassword);
     await alice.getByRole("button", { name: "Change password", exact: true }).click();
     await expect(alice.getByText("Password changed.")).toBeVisible();
     await secondDevice.reload();

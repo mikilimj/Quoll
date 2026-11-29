@@ -40,3 +40,10 @@ printf '%s\n' 'AUTH=on' > "$tmp/quoll.env"
 "${compose[@]}" up --force-recreate --wait --wait-timeout 60
 curl -fsS "$base/api/health" > /dev/null
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/api/quizzes/$quiz_id") == 401 ]]
+
+reset=$("${compose[@]}" exec -T quoll /usr/local/bin/quoll admin-reset --user Admin)
+password=$(sed -n 's/^Pending password: //p' <<< "$reset")
+[[ ${#password} -eq 10 ]]
+curl -fsS -H 'Content-Type: application/json' --data-binary \
+  "$(jq -nc --arg password "$password" '{username:"Admin",$password}')" "$base/api/auth/login" \
+  | jq -e '.user.role == "admin"' >/dev/null

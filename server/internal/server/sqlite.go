@@ -30,13 +30,13 @@ type User struct {
 }
 
 type Server struct {
-	ai        *aiProxy
-	cfg       Config
-	db        *sql.DB
-	admin     User
-	now       func() time.Time
-	hashSlots chan struct{}
-	limits    requestLimits
+	ai                           *aiProxy
+	cfg                          Config
+	db                           *sql.DB
+	admin                        User
+	now                          func() time.Time
+	hashSlots, loginSlots        chan struct{}
+	limits, loginIPs, loginNames requestLimits
 }
 
 func Open(ctx context.Context, cfg Config) (*Server, error) {
@@ -56,7 +56,7 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("initialize SQLite: %w", err)
 	}
 	s := &Server{cfg: cfg, db: db, admin: User{ID: adminID, Username: cfg.AdminUser, Role: "admin"},
-		now: time.Now, hashSlots: make(chan struct{}, 4)}
+		now: time.Now, hashSlots: make(chan struct{}, 2), loginSlots: make(chan struct{}, 2)}
 	if cfg.AuthEnabled {
 		s.ai, err = newAIProxy(cfg.DataDir, cfg.ai)
 		if err != nil {

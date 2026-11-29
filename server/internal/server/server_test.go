@@ -288,6 +288,8 @@ func TestPendingPasswordsExpireReplaceAndRotateSessions(t *testing.T) {
 	waiting := readPending(t, request(t, h, "POST", route, "", admin, http.StatusOK))
 	const changed = "ChangedUserPassword1"
 	body, _ := json.Marshal(map[string]string{"currentPassword": quick.PendingPassword, "newPassword": changed})
+	request(t, h, "POST", "/api/auth/password", `{"currentPassword":"IncorrectPass1","newPassword":"DifferentPass1"}`, three, http.StatusUnprocessableEntity)
+	request(t, h, "GET", "/api/auth/me", "", three, http.StatusOK)
 	rotation := request(t, h, "POST", "/api/auth/password", string(body), three, http.StatusOK)
 	if cookies := rotation.Result().Cookies(); len(cookies) != 1 || strings.Contains(three["Cookie"], cookies[0].Value) {
 		t.Fatal("password change must rotate the current session")
@@ -413,8 +415,8 @@ func TestAuthenticationOriginAndProxyRateLimit(t *testing.T) {
 	if res.Header().Get("Strict-Transport-Security") == "" || !res.Result().Cookies()[0].Secure {
 		t.Fatal("configured public HTTPS must set HSTS and Secure cookies behind a proxy")
 	}
-	attempt := func(peer, client string) int {
-		r := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(loginBody(t, "UnknownUser", "IncorrectPass1")))
+	attempt := func(peer, client, username string) int {
+		r := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(loginBody(t, username, "IncorrectPass1")))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-Forwarded-For", client)
 		r.RemoteAddr = peer
@@ -423,19 +425,53 @@ func TestAuthenticationOriginAndProxyRateLimit(t *testing.T) {
 		return w.Code
 	}
 	for i := range 10 {
-		if status := attempt("198.51.100.2:1234", "203.0.113."+strconv.Itoa(i+10)); status != http.StatusUnauthorized {
+		if status := attempt("198.51.100.2:1234", "203.0.113."+strconv.Itoa(i+10), "UnknownUser"); status != http.StatusUnauthorized {
 			t.Fatalf("invalid login attempt %d returned %d", i, status)
 		}
 	}
-	if status := attempt("198.51.100.2:9876", "203.0.113.2"); status != http.StatusTooManyRequests {
+	if status := attempt("198.51.100.2:9876", "203.0.113.2", "UnknownUser"); status != http.StatusTooManyRequests {
 		t.Fatal("an untrusted client evaded login throttling by setting X-Forwarded-For")
 	}
-	if status := attempt("10.0.0.3:9876", "203.0.113.2, 198.51.100.2"); status != http.StatusTooManyRequests {
+	if status := attempt("10.0.0.3:9876", "203.0.113.2, 198.51.100.2", "UnknownUser"); status != http.StatusTooManyRequests {
 		t.Fatal("a trusted proxy must attribute the request to the nearest untrusted client in the chain")
 	}
-	if status := attempt("10.0.0.3:9876", "203.0.113.2"); status != http.StatusUnauthorized {
+	if status := attempt("10.0.0.3:9876", "203.0.113.2", "UnknownUser"); status != http.StatusUnauthorized {
 		t.Fatal("a trusted proxy must preserve the real client's separate rate limit")
 	}
+	for range 28 {
+		if status := attempt("198.51.100.2:9876", "", "UnknownUser"); status != http.StatusTooManyRequests {
+			t.Fatalf("expected the existing username to remain blocked, got %d", status)
+		}
+	}
+	if status := attempt("198.51.100.2:9876", "", "DifferentUser"); status != http.StatusTooManyRequests {
+		t.Fatalf("changing usernames evaded the per-IP limit, got %d", status)
+	}
+}
+
+func TestLoginRateWindowCapacityDoesNotBlockAuthenticatedWork(t *testing.T) {
+	s := start(t, Config{DataDir: t.TempDir(), AuthEnabled: true, AdminPassword: "SecretAdminPass1"})
+	t.Cleanup(func() { _ = s.Close() })
+	h := s.Handler(nil)
+	admin := signIn(t, h, "Admin", "SecretAdminPass1")
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	for i := range maxRateWindows {
+		expiry := 15 * time.Minute
+		if i == maxRateWindows-1 {
+			expiry = time.Minute
+		}
+		if retry := s.loginNames.take(strconv.Itoa(i), 10, expiry, now); retry != 0 {
+			t.Fatalf("login table filled early: %v", retry)
+		}
+	}
+	login := loginBody(t, "Admin", "SecretAdminPass1")
+	blocked := request(t, h, "POST", "/api/auth/login", login, nil, http.StatusTooManyRequests)
+	if retry := blocked.Header().Get("Retry-After"); retry != "60" {
+		t.Fatalf("expected the next available login slot in 60 seconds, got %s", retry)
+	}
+	request(t, h, "POST", "/api/admin/users", `{"username":"StillAllowed"}`, admin, http.StatusCreated)
+	now = now.Add(time.Minute)
+	request(t, h, "POST", "/api/auth/login", login, nil, http.StatusOK)
 }
 
 func TestSharedEditsAreValidatedAndConditional(t *testing.T) {

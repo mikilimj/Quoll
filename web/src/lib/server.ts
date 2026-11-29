@@ -150,23 +150,23 @@ export class ServerRepository implements DataRepository {
   async restore(backup: Backup) {
     const before = await this.request("/api/backup");
     await assertResponse(before);
-    const result = await this.request("/api/backup", {
+    const request: RequestInit = {
       method: "PUT", body: body(this.signedIn ? backup : { quizzes: backup.quizzes }), headers: match(revision(before)),
-    });
-    await assertResponse(result);
-    if (this.signedIn) return;
-    const previous = await result.json() as { quizzes: Quiz[] };
-    try {
-      await this.browser.replace(backup, false);
-    } catch (error) {
-      try {
-        await assertResponse(await this.request("/api/backup", {
-          method: "PUT", body: body(previous), headers: match(revision(result)),
-        }));
-      } catch {
-        throw new Error(en.restoreConflict);
-      }
-      throw error;
+    };
+    if (this.signedIn) {
+      await assertResponse(await this.request("/api/backup", request));
+      return;
     }
+    const rollback = await this.browser.replaceProgress(backup);
+    const result = await this.request("/api/backup", request).catch(() => undefined);
+    if (result?.ok) return;
+    const rejected = result && result.status >= 400 && result.status < 500 && result.status !== 408;
+    try {
+      await rollback();
+    } catch (error) {
+      throw new Error(rejected ? en.restoreConflict : en.restoreUnconfirmedConflict, { cause: error });
+    }
+    if (!rejected) throw new Error(en.restoreUnconfirmed);
+    await assertResponse(result);
   }
 }

@@ -839,9 +839,11 @@ Base path: `/api`. JSON in/out. Errors:
 Quiz detail and backup responses include an `ETag`. The editor and restore flow
 use `If-Match` to avoid overwriting a newer revision. With `AUTH=off`, the
 backup endpoint reads and replaces only the shared library. Quoll merges it
-with the active browser’s progress on download. On restore, if the browser
-cannot save progress, Quoll attempts to restore the previous library using the
-new revision. A concurrent change stops the rollback and is reported.
+with the active browser’s progress on download. Restore saves browser progress
+in one transaction before writing the shared library. Quoll rolls back the
+browser changes after a server rejection or an unconfirmed server response,
+provided the browser’s progress still matches the imported state. Quoll reports
+an unconfirmed outcome and preserves concurrent browser changes.
 
 ### 16.3 Admin endpoints (`AUTH=on` only)
 
@@ -1039,8 +1041,8 @@ docker run -d --name quoll \
   Secure under HTTPS; 30 days; rotation and revocation.
 - **CSRF:** session-bound token required on mutations; SameSite Lax; origin
   checks.
-- **Rate limits:** login per IP+username; reset per admin; AI proxy per user;
-  CSV/AI body size limits.
+- **Rate limits:** 40 login attempts per IP and 10 per IP and username every
+  15 minutes; reset per Admin; AI proxy per user; CSV/AI body size limits.
 - **Public guard:** refuse `AUTH=off` on non-loopback bind without
   `ALLOW_INSECURE_PUBLIC=1`; document the Docker bind nuance.
 - **AI keys:** AES-256-GCM at rest; master key from `QUOLL_SECRET_KEY` or a

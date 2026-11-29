@@ -51,8 +51,14 @@ export function Update() {
   return worker && <aside className="notice spread" aria-live="polite">
     <p>{en.update}</p>
     <button type="button" className="button" onClick={() => {
-      navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
-      worker.postMessage("activate");
+      const serviceWorkers = navigator.serviceWorker;
+      const reload = () => {
+        serviceWorkers.removeEventListener("controllerchange", reload);
+        window.location.reload();
+      };
+      serviceWorkers.addEventListener("controllerchange", reload, { once: true });
+      if (serviceWorkers.controller === worker || worker.state === "activated" || worker.state === "redundant") reload();
+      else if (worker.state === "installed") worker.postMessage("activate");
     }}>{en.reload}</button>
   </aside>;
 }

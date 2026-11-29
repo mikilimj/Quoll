@@ -3,12 +3,21 @@ import { expect, test, type Page } from "@playwright/test";
 
 const example = new URL("../../shared/examples/quoll-example.csv", import.meta.url);
 
+async function chooseEmptyBackup(page: Page) {
+  await page.getByLabel("Choose a JSON backup").setInputFiles({
+    name: "empty-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+      schemaVersion: 1, quizzes: [], cards: [], reviews: [],
+      settings: { newLimit: 0, reviewLimit: 0, timeZone: "UTC" },
+    })),
+  });
+}
+
 async function browserBackup(page: Page) {
   await page.getByRole("link", { name: "Settings" }).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download JSON backup" }).click();
   const path = await (await downloaded).path();
-  return JSON.parse(await readFile(path!, "utf8")) as { cards: unknown[]; reviews: unknown[]; quizzes: { title: string }[] };
+  return JSON.parse(await readFile(path!, "utf8")) as { cards: unknown[]; reviews: unknown[]; quizzes: { title: string }[]; settings: { newLimit: number } };
 }
 
 test("two browsers share quiz edits and keep independent study progress", async ({ browser, page, baseURL }) => {
@@ -61,7 +70,7 @@ test("the cached self-hosted shell explains when the API is unreachable", async 
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 });
 
-test("a browser storage error rolls back both halves of a shared backup restore", async ({ page, request }) => {
+test("a browser storage error leaves the shared library and local progress intact", async ({ page, request }) => {
   const quiz = await readFile(new URL("../../shared/examples/quoll-example.json", import.meta.url), "utf8");
   const created = await request.post("/api/quizzes", { data: JSON.parse(quiz) });
   expect(created.ok()).toBeTruthy();
@@ -75,11 +84,10 @@ test("a browser storage error rolls back both halves of a shared backup restore"
   expect(before.cards).toHaveLength(1);
   expect(before.reviews).toHaveLength(1);
 
-  await page.getByLabel("Choose a JSON backup").setInputFiles({
-    name: "empty-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
-      schemaVersion: 1, quizzes: [], cards: [], reviews: [],
-      settings: { newLimit: 0, reviewLimit: 0, timeZone: "UTC" },
-    })),
+  await chooseEmptyBackup(page);
+  const writes: string[] = [];
+  page.on("request", (outgoing) => {
+    if (new URL(outgoing.url()).pathname === "/api/backup" && outgoing.method() === "PUT") writes.push(outgoing.url());
   });
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
@@ -95,4 +103,47 @@ test("a browser storage error rolls back both halves of a shared backup restore"
   await expect(page.getByRole("alert")).toHaveText("Simulated browser storage error");
   await page.getByRole("button", { name: "Cancel" }).click();
   expect(await browserBackup(page)).toEqual(before);
+  expect(writes).toEqual([]);
+});
+
+test("an unconfirmed shared restore keeps the previous browser progress", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByLabel("New items").fill("12");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await chooseEmptyBackup(page);
+  await page.route("**/api/backup", (route) => route.request().method() === "PUT" ? route.abort() : route.continue());
+  await page.getByRole("button", { name: "Restore backup" }).click();
+  await expect(page.getByRole("alert")).toContainText("The shared library may have changed");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect((await browserBackup(page)).settings.newLimit).toBe(12);
+});
+
+test("roll back after a stale shared restore preserves another tab’s settings", async ({ page, context }) => {
+  await page.goto("/settings");
+  await chooseEmptyBackup(page);
+  let rejectWrite!: () => void;
+  const waitToReject = new Promise<void>((resolve) => { rejectWrite = resolve; });
+  await page.route("**/api/backup", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    await waitToReject;
+    await route.fulfill({ status: 412 });
+  });
+  const sending = page.waitForRequest((outgoing) =>
+    new URL(outgoing.url()).pathname === "/api/backup" && outgoing.method() === "PUT");
+  const other = await context.newPage();
+  try {
+    await page.getByRole("button", { name: "Restore backup" }).click();
+    expect((await sending).headers()["if-match"]).toBeTruthy();
+    await other.goto("/settings");
+    await expect(other.getByLabel("New items")).toHaveValue("0");
+    await other.getByLabel("New items").fill("7");
+    await other.getByRole("button", { name: "Save settings" }).click();
+    await expect(other.getByText("Settings saved.")).toBeVisible();
+  } finally {
+    rejectWrite();
+  }
+  await expect(page.getByRole("alert")).toContainText("could not safely roll back");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect((await browserBackup(page)).settings.newLimit).toBe(7);
 });

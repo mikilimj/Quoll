@@ -108,7 +108,8 @@ function StudySession({ record, data, initial }: Screen & { initial: Progress })
       {en.ahead}</button></div>}
   </div>;
 
-  return <StudyItem key={item.id} item={item}
+  const lastReview = progress.cards.find((card) => card.quizId === record.quiz.id && card.itemId === item.id)?.card.last_review;
+  return <StudyItem key={[item.id, lastReview].join(":")} item={item}
     save={async (rating, operationId, started) => {
       await data.applyReviews(record, [operation(record, progress, item, rating, ahead ? "studyAhead" : "study", operationId, started)]);
     }}
@@ -188,13 +189,13 @@ export function TestQuiz({ record, data }: Screen) {
     void task.run(async () => {
       setAttempted(true);
       const grade = gradeTest(quiz, new Map([...answers].filter(([, answer]) => hasAnswer(answer))));
-      if (!operations.current) {
+      if (!operations.current && grade.items.some(({ rating }) => rating !== undefined)) {
         const progress = await data.progress();
         const now = new Date();
         operations.current = grade.items.flatMap(({ item, rating }) =>
           rating === undefined ? [] : [operation(record, progress, item, rating, "test", newUuid(), started, now)]);
       }
-      await data.applyReviews(record, operations.current);
+      if (operations.current?.length) await data.applyReviews(record, operations.current);
       setSubmitted(grade);
     });
   }

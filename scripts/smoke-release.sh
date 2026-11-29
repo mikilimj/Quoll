@@ -61,3 +61,22 @@ cp -a "$tmp/original/." "$tmp/restored/"
 start "$tmp/restored"
 curl -fsS "$base/api/quizzes/$quiz_id" > "$tmp/restored.json"
 cmp "$tmp/created.json" "$tmp/restored.json"
+
+stop
+export AUTH=on ADMIN_USER=Admin ADMIN_PASSWORD=''
+start "$tmp/restored"
+reset=$("$binary" admin-reset --user Admin)
+password=$(sed -n 's/^Pending password: //p' <<< "$reset")
+[[ ${#password} -eq 10 ]]
+curl -fsS -H 'Content-Type: application/json' --data-binary \
+  "$(jq -nc --arg password "$password" '{username:"Admin",$password}')" "$base/api/auth/login" \
+  | jq -e '.user.role == "admin"' >/dev/null
+
+stop
+export ADMIN_PASSWORD=quoll-smoke-environment-password
+start "$tmp/restored"
+if env -u ADMIN_PASSWORD "$binary" admin-reset --user Admin > "$tmp/reset.log" 2>&1; then
+  printf '%s\n' 'Admin reset bypassed ADMIN_PASSWORD' >&2
+  exit 1
+fi
+[[ $(cat "$tmp/reset.log") == *'ADMIN_PASSWORD'* ]]

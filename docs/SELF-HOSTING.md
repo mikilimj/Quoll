@@ -81,6 +81,34 @@ sudo systemctl restart quoll.service
 sudo journalctl -u quoll.service -n 30 --no-pager
 ```
 
+## Recover Admin access
+
+Run the recovery command against a service already started with `AUTH=on`.
+It prints a pending password that expires after five minutes. Sign in with it
+to replace the current password. Use the configured username after `--user`
+if it differs from `Admin`.
+
+With Docker Compose, run this in the directory that contains `compose.yml`.
+The container already has the correct account and `DATA_DIR=/data`.
+
+```sh
+docker compose exec quoll /usr/local/bin/quoll admin-reset --user Admin
+```
+
+With the supplied systemd service, run Quoll as the service account with
+`DATA_DIR=/var/lib/quoll`.
+
+```sh
+sudo -u quoll env AUTH=on DATA_DIR=/var/lib/quoll \
+  /usr/local/bin/quoll admin-reset --user Admin
+```
+
+If `ADMIN_PASSWORD` manages the Admin account, change its value in
+`quoll.env` for Compose or `/etc/quoll/quoll.env` for systemd. Recreate the
+container with `docker compose up --force-recreate --wait` or restart the
+service with `sudo systemctl restart quoll.service` to apply it. The configured
+password takes precedence over CLI recovery.
+
 ## HTTPS and reverse proxies
 
 Keep the application on loopback on the host and terminate HTTPS at the proxy.

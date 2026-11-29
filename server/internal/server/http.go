@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 )
 
 const maxQuizBytes = 64 << 20
@@ -258,6 +259,21 @@ func readRequest(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, b
 	if err != nil || media != "application/json" {
 		apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Expected application/json")
 		return nil, false
+	}
+	var timeout time.Duration
+	switch {
+	case limit <= 64<<10:
+		timeout = 10 * time.Second
+	case limit == maxBackupBytes:
+		timeout = 2 * time.Minute
+	case limit == maxQuizBytes || limit == maxProgressBytes:
+		timeout = time.Minute
+	}
+	if timeout > 0 {
+		controller := http.NewResponseController(w)
+		if controller.SetReadDeadline(time.Now().Add(timeout)) == nil {
+			defer controller.SetReadDeadline(time.Time{})
+		}
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {

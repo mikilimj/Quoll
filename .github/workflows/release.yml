@@ -8,7 +8,13 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      skipPackage: true
+
   package:
+    needs: checks
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ github.ref_name }}
@@ -22,7 +28,6 @@ jobs:
       packages: write
     environment: release
     env:
-      VERSION: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -42,17 +47,41 @@ jobs:
             docker push "$source"
             sources+=("$source")
           done
-          tags=(--tag "$image:$VERSION" --tag "$image:$revision")
-          if [[ $VERSION != *-* ]]; then
-            tags+=(--tag "$image:latest")
-          fi
-          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools create --tag "$image:$revision" "${sources[@]}"
+
+  verify-public-image:
+    needs: publish-image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Pull and start the GHCR image anonymously
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d)
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA"
+          docker pull "$image"
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          scripts/smoke-container.sh "$image"
 
   publish-release:
-    needs: publish-image
+    needs: verify-public-image
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      packages: write
     environment: release
     env:
       VERSION: ${{ github.ref_name }}
@@ -64,6 +93,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: archive-*
+      - name: Tag the verified public image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=(--tag "$image:$VERSION")
+          if [[ $VERSION != *-* ]]; then
+            tags+=(--tag "$image:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$image:sha-$GITHUB_SHA"
       - name: Publish the verified archive checksums and release notes
         run: |
           mkdir -p release

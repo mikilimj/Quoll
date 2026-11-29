@@ -18,6 +18,8 @@ interface QuollDB extends DBSchema {
   settings: { key: string; value: Settings };
 }
 
+type StoredProgress = Omit<Progress, "settings"> & { settings: Settings | undefined };
+
 const settingsKey = "study";
 const stores = ["quizzes", "progress", "reviewLog", "settings"] as const;
 const defaultSettings = (): Settings => ({
@@ -179,25 +181,46 @@ export class BrowserRepository implements DataRepository {
   }
 
   async restore(backup: Backup) {
-    await this.replace(backup, true);
+    await this.replace(backup, { quizzes: backup.quizzes });
   }
 
-  async replace(backup: Backup, includeLibrary: boolean) {
+  async replaceProgress(progress: Progress) {
+    const rollback = await this.replace(progress, { capture: true });
+    return async () => {
+      if (!rollback) throw new Error(conflict);
+      await this.replace(rollback.previous, { ifCurrent: rollback.current });
+    };
+  }
+
+  private async replace(progress: StoredProgress, options: { quizzes?: Quiz[]; capture?: boolean; ifCurrent?: string }) {
     const tx = (await this.db()).transaction(stores, "readwrite");
     const quizzes = tx.objectStore("quizzes");
     const cards = tx.objectStore("progress");
     const reviews = tx.objectStore("reviewLog");
+    const settings = tx.objectStore("settings");
+    const snapshot = async (): Promise<StoredProgress> => {
+      const [savedCards, savedReviews, savedSettings] = await Promise.all([
+        cards.getAll(), reviews.getAll(), settings.get(settingsKey),
+      ]);
+      return { cards: savedCards, reviews: savedReviews, settings: savedSettings };
+    };
     const jobs: Promise<unknown>[] = [tx.done];
     try {
-      if (includeLibrary) {
+      const previous = options.capture || options.ifCurrent !== undefined ? await snapshot() : undefined;
+      if (options.ifCurrent !== undefined && JSON.stringify(previous) !== options.ifCurrent) throw new Error(conflict);
+      if (options.quizzes) {
         jobs.push(quizzes.clear());
-        for (const quiz of backup.quizzes) jobs.push(quizzes.add(quiz));
+        for (const quiz of options.quizzes) jobs.push(quizzes.add(quiz));
       }
       jobs.push(cards.clear());
-      for (const card of backup.cards) jobs.push(cards.add(card));
+      for (const card of progress.cards) jobs.push(cards.add(card));
       jobs.push(reviews.clear());
-      for (const review of backup.reviews) jobs.push(reviews.add(review));
-      jobs.push(tx.objectStore("settings").put(backup.settings, settingsKey));
+      for (const review of progress.reviews) jobs.push(reviews.add(review));
+      jobs.push(progress.settings ? settings.put(progress.settings, settingsKey) : settings.delete(settingsKey));
+      if (options.capture && previous) {
+        const [, current] = await Promise.all([Promise.all(jobs), snapshot()]);
+        return { previous, current: JSON.stringify(current) };
+      }
       await Promise.all(jobs);
     } catch (error) {
       try { tx.abort(); } catch { /* The request may already have aborted the transaction. */ }

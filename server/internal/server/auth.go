@@ -1,6 +1,7 @@
 package server
 
 import (
+	"container/heap"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -294,47 +295,97 @@ func (s *Server) visitor(r *http.Request) string {
 	return ip.String()
 }
 
+const maxRateWindows = 16_384
+
 type rateWindow struct {
+	key     string
 	expires time.Time
 	count   int
+	index   int
+}
+
+type rateExpiry []*rateWindow
+
+func (e rateExpiry) Len() int           { return len(e) }
+func (e rateExpiry) Less(i, j int) bool { return e[i].expires.Before(e[j].expires) }
+func (e rateExpiry) Swap(i, j int) {
+	e[i], e[j] = e[j], e[i]
+	e[i].index, e[j].index = i, j
+}
+
+func (e *rateExpiry) Push(value any) {
+	window := value.(*rateWindow)
+	window.index = len(*e)
+	*e = append(*e, window)
+}
+
+func (e *rateExpiry) Pop() any {
+	last := len(*e) - 1
+	window := (*e)[last]
+	(*e)[last] = nil
+	*e = (*e)[:last]
+	return window
 }
 
 type requestLimits struct {
-	mu   sync.Mutex
-	keys map[string]rateWindow
+	mu     sync.Mutex
+	keys   map[string]*rateWindow
+	expiry rateExpiry
 }
 
 func (l *requestLimits) allow(w http.ResponseWriter, key string, limit int, duration time.Duration, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.keys == nil {
-		l.keys = make(map[string]rateWindow)
-	}
-	window := l.keys[key]
-	if !now.Before(window.expires) {
-		if len(l.keys) >= 16384 {
-			for key, prior := range l.keys {
-				if !now.Before(prior.expires) {
-					delete(l.keys, key)
-				}
-			}
-		}
-		window = rateWindow{expires: now.Add(duration)}
-	}
-	if window.count >= limit || (window.count == 0 && len(l.keys) >= 16384) {
-		w.Header().Set("Retry-After", fmt.Sprint(int(window.expires.Sub(now).Seconds())+1))
-		apiError(w, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Try again later.")
+	if retry := l.take(key, limit, duration, now); retry > 0 {
+		rateLimited(w, retry)
 		return false
 	}
-	window.count++
-	l.keys[key] = window
 	return true
+}
+
+func rateLimited(w http.ResponseWriter, retry time.Duration) {
+	w.Header().Set("Retry-After", fmt.Sprint(int((retry+time.Second-1)/time.Second)))
+	apiError(w, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Try again later.")
+}
+
+func (l *requestLimits) take(key string, limit int, duration time.Duration, now time.Time) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if window := l.keys[key]; window != nil {
+		if retry := window.expires.Sub(now); retry > 0 {
+			if window.count >= limit {
+				return retry
+			}
+			window.count++
+			return 0
+		}
+		l.remove(window)
+	}
+	if len(l.keys) >= maxRateWindows {
+		oldest := l.expiry[0]
+		if retry := oldest.expires.Sub(now); retry > 0 {
+			return retry
+		}
+		l.remove(oldest)
+	}
+	if l.keys == nil {
+		l.keys = make(map[string]*rateWindow)
+	}
+	window := &rateWindow{key: key, expires: now.Add(duration), count: 1}
+	l.keys[key] = window
+	heap.Push(&l.expiry, window)
+	return 0
+}
+
+func (l *requestLimits) remove(window *rateWindow) {
+	delete(l.keys, window.key)
+	heap.Remove(&l.expiry, window.index)
 }
 
 func (l *requestLimits) clear(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.keys, key)
+	if window := l.keys[key]; window != nil {
+		l.remove(window)
+	}
 }
 
 type credentials struct {
@@ -369,11 +420,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	key := "login:" + s.visitor(r) + ":" + strings.ToLower(input.Username)
-	if !s.limits.allow(w, key, 10, 15*time.Minute, s.now()) || !lockHash(ctx, s) {
+	ip, now := s.visitor(r), s.now()
+	key := ip + ":" + strings.ToLower(input.Username)
+	if !s.loginIPs.allow(w, ip, 40, 15*time.Minute, now) ||
+		!s.loginNames.allow(w, key, 10, 15*time.Minute, now) {
 		return
 	}
-	defer func() { <-s.hashSlots }()
+	select {
+	case s.loginSlots <- struct{}{}:
+	default:
+		rateLimited(w, time.Second)
+		return
+	}
+	defer func() { <-s.loginSlots }()
 	account, err := readCredentials(ctx, s.db, input.Username)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		storageError(w, err)
@@ -424,7 +483,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		storageError(w, err)
 		return
 	}
-	s.limits.clear(key)
+	s.loginNames.clear(key)
 	http.SetCookie(w, cookie)
 	writeJSON(w, http.StatusOK, sess)
 }
@@ -520,7 +579,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validPassword(input.Current) || !matchesPassword(input.Current, account.master) {
-		invalidLogin(w)
+		apiError(w, http.StatusUnprocessableEntity, "invalid_current_password", "Incorrect current password")
 		return
 	}
 	hash := hashPassword(input.New)

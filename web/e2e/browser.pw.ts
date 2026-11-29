@@ -42,6 +42,36 @@ test("create, find and edit a quiz from a mobile viewport", async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("a title edit preserves multiline accepted answers and tags", async ({ page }) => {
+  await page.goto("./import");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Literature");
+  await page.getByLabel("Or paste CSV").fill('type,question,correct,tags\nfill,Quote the line,"Line one\nLine two|Another answer","Poetry\nand prose"');
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: "Import quiz" }).click();
+  await page.getByRole("link", { name: "Edit quiz" }).click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Poems");
+  await page.getByRole("button", { name: "Save quiz" }).click();
+  await expect(page.getByRole("heading", { name: "Poems" })).toBeVisible();
+  expect(JSON.parse((await backup(page)).toString())).toMatchObject({
+    quizzes: [{ title: "Poems", tags: ["Poetry\nand prose"], items: [{ accepted: ["Line one\nLine two", "Another answer"] }] }],
+  });
+});
+
+test("a Study item due again while feedback is open records a fresh review", async ({ page }) => {
+  await page.clock.install();
+  await importExample(page);
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  await page.getByRole("radio", { name: "Venus" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
+  await page.clock.fastForward("02:00");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("radio", { name: "Mars" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  expect(JSON.parse((await backup(page)).toString()).reviews).toHaveLength(2);
+});
+
 test("invalid rows block writes and the shipped five-type quiz imports", async ({ page }) => {
   await page.goto("./import");
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Malformed");
@@ -138,15 +168,19 @@ test("keyboard focus, touch targets and scaled text work at mobile width", async
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("an updated app shell waits for explicit confirmation before reloading", async ({ page }) => {
+test("an updated app shell waits for explicit confirmation before reloading", async ({ page, context }) => {
   const worker = new URL("../dist-pages/service-worker.js", import.meta.url);
   const initial = await readFile(worker, "utf8");
-  await page.goto("./");
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBeTruthy();
+  const second = await context.newPage();
+  await Promise.all([page.goto("./"), second.goto("./")]);
+  for (const tab of [page, second]) {
+    await expect.poll(() => tab.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBeTruthy();
+  }
   try {
     await writeFile(worker, initial + "\n// Playwright update candidate\n");
     await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
     await expect(page.getByText("Update available", { exact: true })).toBeVisible();
+    await expect(second.getByText("Update available", { exact: true })).toBeVisible();
     expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).waiting))).toBeTruthy();
 
     const reloaded = page.waitForEvent("load");
@@ -154,6 +188,12 @@ test("an updated app shell waits for explicit confirmation before reloading", as
     await reloaded;
     await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
     await expect(page.getByText("Update available", { exact: true })).toHaveCount(0);
+
+    await expect(second.getByText("Update available", { exact: true })).toBeVisible();
+    const secondReloaded = second.waitForEvent("load");
+    await second.getByRole("button", { name: "Reload to update" }).click();
+    await secondReloaded;
+    await expect(second.getByText("Update available", { exact: true })).toHaveCount(0);
   } finally {
     await writeFile(worker, initial);
   }

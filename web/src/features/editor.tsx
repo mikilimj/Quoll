@@ -8,10 +8,12 @@ import type { DataRepository, QuizRecord } from "../lib/repository";
 
 const letters: OptionId[] = ["A", "B", "C", "D", "E", "F"];
 const types = Object.keys(en.types) as Item["type"][];
-const lines = (value: string) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+type ListInput = string | string[];
+const listText = (value: ListInput) => Array.isArray(value) ? value.join("\n") : value;
+const listValues = (value: ListInput) => Array.isArray(value) ? value : value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 type Draft = {
   id: string; type: Item["type"]; question: string; explanation: string; imageUrl: string;
-  options: string[]; correct: OptionId[]; answer: boolean; accepted: string; match: "exact" | "loose"; back: string;
+  options: string[]; correct: OptionId[]; answer: boolean; accepted: ListInput; match: "exact" | "loose"; back: string;
 };
 function newItem(): Draft {
   return {
@@ -28,7 +30,7 @@ function draft(item: Item): Draft {
     case "single":
     case "multi": return { ...defaults, options: item.options.map((option) => option.text), correct: item.correct };
     case "truefalse": return { ...defaults, answer: item.answer };
-    case "fill": return { ...defaults, accepted: item.accepted.join("\n"), match: item.match };
+    case "fill": return { ...defaults, accepted: item.accepted, match: item.match };
     case "flashcard": return { ...defaults, back: item.back };
   }
 }
@@ -44,7 +46,7 @@ function canonical(item: Draft) {
       options: item.options.map((text, index) => ({ id: letters[index], text })), correct: item.correct,
     };
     case "truefalse": return { ...base, answer: item.answer };
-    case "fill": return { ...base, accepted: lines(item.accepted), match: item.match };
+    case "fill": return { ...base, accepted: listValues(item.accepted), match: item.match };
     case "flashcard": return { ...base, back: item.back };
   }
 }
@@ -53,7 +55,7 @@ export function QuizEditor({ data, record }: { data: DataRepository; record?: Qu
   const quiz = record?.quiz;
   const [title, setTitle] = useState(quiz?.title ?? "");
   const [description, setDescription] = useState(quiz?.description ?? "");
-  const [tags, setTags] = useState(quiz?.tags.join("\n") ?? "");
+  const [tags, setTags] = useState<ListInput>(quiz?.tags ?? "");
   const [items, setItems] = useState(() => quiz?.items.map(draft) ?? [newItem()]);
   const [problems, setProblems] = useState<string[]>([]);
   const task = useTask();
@@ -72,7 +74,7 @@ export function QuizEditor({ data, record }: { data: DataRepository; record?: Qu
     const now = new Date().toISOString();
     const result = quizSchema.safeParse({
       schemaVersion: 1, id: quiz?.id ?? newUuid(), title: title.trim(),
-      description: description || undefined, tags: lines(tags), items: items.map(canonical),
+      description: description || undefined, tags: listValues(tags), items: items.map(canonical),
       createdAt: quiz?.createdAt ?? now, updatedAt: now,
     });
     if (!result.success) {
@@ -98,7 +100,7 @@ export function QuizEditor({ data, record }: { data: DataRepository; record?: Qu
           onChange={(event) => setTitle(event.target.value)} /></label>
         <label className="field">{en.description}<textarea maxLength={2000} value={description}
           onChange={(event) => setDescription(event.target.value)} /></label>
-        <label className="field">{en.tags}<textarea value={tags} onChange={(event) => setTags(event.target.value)} />
+        <label className="field">{en.tags}<textarea value={listText(tags)} onChange={(event) => setTags(event.target.value)} />
           <span className="hint">{en.separateTags}</span></label>
       </div>
       {items.map((item, index) => <ItemEditor key={item.id} item={item} index={index} count={items.length}
@@ -171,7 +173,7 @@ function ItemEditor({ item, index, count, update, move, remove }: {
       </select>
     </label>}
     {item.type === "fill" && <>
-      <label className="field">{en.acceptedAnswers}<textarea required value={item.accepted}
+      <label className="field">{en.acceptedAnswers}<textarea required value={listText(item.accepted)}
         onChange={(event) => update({ accepted: event.target.value })} /><span className="hint">{en.separateAnswers}</span></label>
       <label className="field">{en.match}<select value={item.match}
         onChange={(event) => update({ match: event.target.value === "loose" ? "loose" : "exact" })}>

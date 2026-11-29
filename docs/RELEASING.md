@@ -14,11 +14,18 @@ scripts/build-image.sh quoll:smoke v0.0.0-ci
 scripts/smoke-container.sh quoll:smoke
 ```
 
-The release workflow runs on version tags such as `v1.0.0`. It publishes the
-verified Linux archives, `SHA256SUMS`, the systemd installer, and Compose file
-to GitHub Releases with generated release notes. It publishes the tested
-container manifests to GHCR under the version and commit-SHA tags. Stable
-versions also update `latest`.
+The release workflow runs the web and Go checks on version tags such as
+`v1.0.0`. It publishes the verified Linux archives, `SHA256SUMS`, the systemd
+installer, and Compose file to GitHub Releases with generated release notes.
+It publishes the tested container manifests to GHCR under the version and
+commit-SHA tags. Stable versions also update `latest`.
+
+GHCR creates the package as private on its first upload. After the workflow
+uploads its first image, open the package’s **Package settings**, choose
+**Change visibility → Public**, and rerun any failed jobs. The workflow
+verifies that both architectures can pull and start the commit-SHA image
+without credentials before publishing version tags or GitHub Release assets.
+[GitHub package visibility settings][ghcr-visibility].
 
 ## GitHub Pages
 
@@ -64,3 +71,5 @@ gzip for Pages and 147 kB for self-hosting.
 | --- | --- | --- |
 | Shared library | 2.3 ms | 19.7 ms |
 | Private accounts | 2.4 ms | 56.7 ms |
+
+[ghcr-visibility]: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
