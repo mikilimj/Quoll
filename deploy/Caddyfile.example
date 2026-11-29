@@ -1,0 +1,7 @@
+quiz.example.com {
+	# Keep AUTH=on, or enable proxy authentication for a shared AUTH=off library.
+	# basic_auth {
+	#     operator <bcrypt hash from caddy hash-password>
+	# }
+	reverse_proxy 127.0.0.1:8080
+}

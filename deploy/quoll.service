@@ -1,0 +1,24 @@
+[Unit]
+Description=Quoll quiz and spaced repetition server
+After=network.target
+
+[Service]
+Type=exec
+User=quoll
+Group=quoll
+Environment=DATA_DIR=/var/lib/quoll
+EnvironmentFile=/etc/quoll/quoll.env
+ExecStart=/usr/local/bin/quoll
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+StateDirectory=quoll
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/quoll
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

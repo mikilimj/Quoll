@@ -1,0 +1,24 @@
+services:
+  quoll:
+    image: ${QUOLL_IMAGE:-ghcr.io/mikilimj/quoll:latest}
+    ports:
+      - "127.0.0.1:${QUOLL_PORT:-8080}:8080"
+    volumes:
+      - quoll-data:/data
+    env_file:
+      - path: ./quoll.env
+        required: false
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATA_DIR: /data
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, /usr/local/bin/quoll, healthcheck]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  quoll-data:

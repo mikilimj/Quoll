@@ -18,7 +18,11 @@ import (
 var version = "dev"
 
 func main() {
-	if err := run(); err != nil {
+	command := run
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		command = healthcheck
+	}
+	if err := command(); err != nil {
 		slog.Error("Quoll stopped", "error", err)
 		os.Exit(1)
 	}
@@ -29,7 +33,7 @@ func run() (runErr error) {
 		return adminReset(os.Args[2:])
 	}
 	if len(os.Args) != 1 {
-		return fmt.Errorf("usage: quoll [admin-reset]")
+		return fmt.Errorf("usage: quoll [healthcheck | admin-reset]")
 	}
 	cfg, err := server.EnvConfig(os.Getenv, version)
 	if err != nil {

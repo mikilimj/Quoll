@@ -1,0 +1,14 @@
+**
+!web/
+!web/**
+!server/
+!server/**
+!shared/
+!shared/**
+**/node_modules/
+**/dist/
+**/dist-pages/
+server/bin/
+**/data/
+**/.env*
+!web/.env.pages

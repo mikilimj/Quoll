@@ -1,0 +1,73 @@
+name: Linux packages
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: v0.0.0-ci
+      upload:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      GOTOOLCHAIN: local
+      VERSION: ${{ inputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: pnpm --dir web install --frozen-lockfile
+      - name: Build and verify the Linux release archive
+        run: |
+          scripts/package-linux.sh "$VERSION" "$ARCH"
+          scripts/smoke-package.sh "$VERSION" "$ARCH"
+      - name: Build and verify the container
+        run: |
+          scripts/build-image.sh quoll:smoke "$VERSION"
+          scripts/smoke-container.sh quoll:smoke
+      - name: Save the verified container
+        if: inputs.upload
+        run: docker save quoll:smoke | gzip > "release/image-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.upload
+        with:
+          name: archive-${{ matrix.arch }}
+          path: |
+            release/quoll-*.tar.gz
+            release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.upload
+        with:
+          name: image-${{ matrix.arch }}
+          path: release/image-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
