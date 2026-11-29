@@ -110,18 +110,19 @@ function StudySession({ record, data, initial }: Screen & { initial: Progress })
 
   const lastReview = progress.cards.find((card) => card.quizId === record.quiz.id && card.itemId === item.id)?.card.last_review;
   return <StudyItem key={[item.id, lastReview].join(":")} item={item}
-    save={async (rating, operationId, started) => {
-      await data.applyReviews(record, [operation(record, progress, item, rating, ahead ? "studyAhead" : "study", operationId, started)]);
-    }}
+    prepare={(rating, operationId, started) =>
+      operation(record, progress, item, rating, ahead ? "studyAhead" : "study", operationId, started)}
+    save={(review) => data.applyReviews(record, [review])}
     next={async () => {
       setProgress(await data.progress());
       if (ahead) setVisited((current) => [...current, item.id]);
     }} />;
 }
 
-function StudyItem({ item, save, next }: {
+function StudyItem({ item, prepare, save, next }: {
   item: Item;
-  save: (rating: Rating, operationId: string, started: number) => Promise<void>;
+  prepare: (rating: Rating, operationId: string, started: number) => ReviewOperation;
+  save: (review: ReviewOperation) => Promise<void>;
   next: () => Promise<void>;
 }) {
   const [answer, setAnswer] = useState<ObjectiveAnswer>();
@@ -129,7 +130,14 @@ function StudyItem({ item, save, next }: {
   const [feedback, setFeedback] = useState<boolean>();
   const [operationId] = useState(() => newUuid());
   const [started] = useState(() => Date.now());
+  const [pendingReview, setPendingReview] = useState<ReviewOperation>();
   const task = useTask();
+
+  async function saveReview(rating: Rating) {
+    const review = pendingReview ?? prepare(rating, operationId, started);
+    setPendingReview(review);
+    await save(review);
+  }
 
   return <article className="surface sections">
     <ItemPrompt item={item} />
@@ -140,8 +148,9 @@ function StudyItem({ item, save, next }: {
           {item.explanation && <p className="preserved">{item.explanation}</p>}
           <div className="actions">
             {([1, 2, 3, 4] as const).map((rating) => <button className="button" key={rating} type="button"
-              disabled={task.busy} onClick={() => void task.run(async () => {
-                await save(rating, operationId, started);
+              disabled={task.busy || (pendingReview !== undefined && pendingReview.review.rating !== rating)}
+              onClick={() => void task.run(async () => {
+                await saveReview(rating);
                 await next();
               })}>{en.ratings[rating]}</button>)}
           </div>
@@ -152,11 +161,12 @@ function StudyItem({ item, save, next }: {
         if (!hasAnswer(answer) || feedback !== undefined) return;
         const grade = gradeObjective(item, answer);
         void task.run(async () => {
-          await save(grade.rating, operationId, started);
+          await saveReview(grade.rating);
           setFeedback(grade.correct);
         });
       }}>
-        <AnswerControl item={item} answer={answer} change={setAnswer} disabled={feedback !== undefined || task.busy} />
+        <AnswerControl item={item} answer={answer} change={setAnswer}
+          disabled={pendingReview !== undefined || feedback !== undefined || task.busy} />
         {feedback === undefined && <div><button className="button primary" type="submit"
           disabled={!hasAnswer(answer) || task.busy}>{en.submitAnswer}</button></div>}
       </form>

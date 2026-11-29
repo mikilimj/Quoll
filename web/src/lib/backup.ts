@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { en } from "../app/en";
 import { quizSchema } from "../domain/quiz";
 import { answerSignature } from "../domain/scheduling";
 import type { Backup, Settings } from "./repository";
+import { aiPreferencesSchema } from "./ai";
 
 function isTimeZone(value: string) {
   try {
@@ -17,7 +19,7 @@ const state = z.enum(["New", "Learning", "Review", "Relearning"]);
 const uuid = z.uuidv4();
 
 export const settingsSchema: z.ZodType<Settings> = z.strictObject({
-  timeZone: z.string().refine(isTimeZone, "Enter a valid IANA time zone."),
+  timeZone: z.string().refine(isTimeZone, en.invalidTimeZone),
   newLimit: count.nullable(),
   reviewLimit: count.nullable(),
 });
@@ -44,6 +46,7 @@ const backupSchema = z.strictObject({
   cards: z.array(cardSchema),
   reviews: z.array(reviewSchema),
   settings: settingsSchema,
+  aiPreferences: aiPreferencesSchema.optional(),
 });
 const unique = (values: string[]) => new Set(values).size === values.length;
 

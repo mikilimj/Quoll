@@ -6,14 +6,18 @@ import { parseBackup, settingsSchema } from "../lib/backup";
 import type { Backup, DataRepository, Settings as SettingsValues } from "../lib/repository";
 
 export function Settings({ data, additional }: { data: DataRepository; additional?: ReactNode }) {
+  const [restoredVersion, setRestoredVersion] = useState(0);
   const load = useCallback(() => data.progress(), [data]);
   const resource = useResource(load);
   return <section className="sections reading">
     <h1>{en.settings}</h1>
     {resource.value ? <Limits data={data} settings={resource.value.settings} />
       : <ReadingError error={resource.error} retry={resource.retry} />}
-    <Backups data={data} restored={resource.retry} />
-    {additional}
+    <Backups data={data} restored={() => {
+      resource.retry();
+      setRestoredVersion((version) => version + 1);
+    }} />
+    <div className="sections" key={restoredVersion}>{additional}</div>
   </section>;
 }
 

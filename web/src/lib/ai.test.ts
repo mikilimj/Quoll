@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createBrowserAiClient, createProxyAiClient } from "./ai";
 import { parseQuizCsv } from "../domain/csv";
+import { parseBackup } from "./backup";
 
 function browserStorage() {
   const values = new Map<string, string>();
   return {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
   };
 }
 
@@ -19,7 +21,57 @@ const prompt = "Generate one flashcard";
 const source = "Venus is the second planet from the Sun.";
 const csv = "type,question,back\nflashcard,What is the second planet?,Venus";
 
+describe("backup AI preferences", () => {
+  const backup = { schemaVersion: 1, quizzes: [], cards: [], reviews: [], settings: { timeZone: "UTC", newLimit: 20, reviewLimit: 200 } };
+  it("accepts old backups and portable preferences without credential metadata", () => {
+    expect(parseBackup(JSON.stringify(backup))).toEqual(backup);
+    expect(parseBackup(JSON.stringify({ ...backup, aiPreferences: { ...settings, sendImages: false } }))?.aiPreferences)
+      .toEqual({ ...settings, sendImages: false });
+  });
+  it.each([
+    { ...settings, key: "must-not-import" },
+    { ...settings, hasKey: true },
+    { ...settings, sendImages: "false" },
+    { ...settings, baseUrl: "http://remote.example/v1" },
+    { ...settings, model: "m".repeat(257) },
+  ])("rejects invalid or credential-bearing preferences %#", (aiPreferences) => {
+    expect(parseBackup(JSON.stringify({ ...backup, aiPreferences }))).toBeUndefined();
+  });
+});
+
 describe("browser-direct AI", () => {
+  it("backs up and restores preferences without exposing or forwarding another provider's credential", async () => {
+    const storage = browserStorage();
+    const provider = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+      return Response.json({ choices: [{ message: { content: csv } }] });
+    });
+    const client = createBrowserAiClient(storage, provider);
+    await client.saveSettings({ ...settings, sendImages: false, key: "existing-key" });
+    const backup = client.backupPreferences();
+    expect(backup).toEqual({ ...settings, sendImages: false });
+    await client.saveSettings({ ...settings, model: "changed", sendImages: true });
+    client.restorePreferences(backup);
+    expect(await client.getSettings()).toEqual({ ...settings, sendImages: false, hasKey: true });
+    client.restorePreferences({ ...backup, baseUrl: "https://other.example/v1" });
+    expect((await client.getSettings()).hasKey).toBe(false);
+    await client.generate({ prompt, source });
+    client.restorePreferences(backup);
+    expect((await client.getSettings()).hasKey).toBe(true);
+  });
+
+  it("rolls preferences back after a failed restore and preserves concurrent changes", async () => {
+    const client = createBrowserAiClient(browserStorage());
+    await client.saveSettings({ ...settings, key: "existing-key" });
+    const rollback = client.restorePreferences({ ...settings, model: "restored-model", sendImages: false });
+    rollback();
+    expect(await client.getSettings()).toEqual({ ...settings, hasKey: true });
+    const concurrentRollback = client.restorePreferences({ ...settings, sendImages: false });
+    await client.saveSettings({ ...settings, model: "changed-in-another-tab" });
+    expect(concurrentRollback).toThrow();
+    expect((await client.getSettings()).model).toBe("changed-in-another-tab");
+  });
+
   it("uses saved settings for a direct request and keeps generation data transient", async () => {
     const storage = browserStorage();
     const provider = vi.fn(async (url: string, init?: RequestInit) => {

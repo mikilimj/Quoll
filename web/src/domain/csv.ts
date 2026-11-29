@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { en } from "../app/en";
 import {
   itemSchema,
   maxQuizItems,
@@ -19,7 +20,7 @@ const knownColumns = new Set<string>(columns);
 type Column = typeof columns[number];
 
 export const maxQuizCsvBytes = 10_000_000;
-const fileSizeError = "CSV exceeds the 10 MB limit";
+const fileSizeError = en.csv.fileSize;
 
 export type CsvIssue = {
   row?: number;
@@ -71,18 +72,18 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
         width = cells.length;
         cells.slice(0, columns.length + 1).forEach((header, index) => {
           if (!knownColumns.has(header)) {
-            result.errors.push({ row, field: header, message: header ? "Unknown column" : "Column name is empty" });
+            result.errors.push({ row, field: header, message: header ? en.csv.unknownColumn : en.csv.emptyColumn });
           } else if (headers.has(header)) {
-            result.errors.push({ row, field: header, message: "Duplicate column" });
+            result.errors.push({ row, field: header, message: en.csv.duplicateColumn });
           } else {
             headers.set(header, index);
           }
         });
         for (const field of ["type", "question"]) {
-          if (!headers.has(field)) result.errors.push({ row, field, message: "Required column is missing" });
+          if (!headers.has(field)) result.errors.push({ row, field, message: en.csv.missingColumn });
         }
         if (width > columns.length) {
-          result.errors.push({ row, message: `CSV supports at most ${columns.length} columns` });
+          result.errors.push({ row, message: en.csv.maxColumns(columns.length) });
           parser.abort();
         }
         return;
@@ -91,12 +92,12 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
       if (cells.length === 1 && cells[0] === "" && record.errors.length === 0) return;
       result.itemCount++;
       if (result.itemCount > maxQuizItems) {
-        result.errors.push({ row, message: "CSV may contain at most 5000 item rows" });
+        result.errors.push({ row, message: en.csv.maxItems });
         parser.abort();
         return;
       }
       if (cells.length !== width) {
-        result.errors.push({ row, message: `Expected ${width} columns, found ${cells.length}` });
+        result.errors.push({ row, message: en.csv.rowWidth(width, cells.length) });
         return;
       }
       if (record.errors.length > 0) return;
@@ -106,31 +107,31 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
       const sourceId = cell("id").trim();
       const canonicalId = uuidV4Schema.safeParse(sourceId);
       if (sourceId) {
-        if (sourceId.length > 256 || [...sourceId].length > 128) error("id", "Use at most 128 characters for an ID");
+        if (sourceId.length > 256 || [...sourceId].length > 128) error("id", en.csv.idLength);
         const idKey = canonicalId.success ? sourceId.toLowerCase() : sourceId;
         const previous = ids.get(idKey);
-        if (previous !== undefined) error("id", `ID already used in row ${previous}`);
+        if (previous !== undefined) error("id", en.csv.duplicateId(previous));
         else ids.set(idKey, row);
       }
 
       const question = cell("question");
       if (question.trim()) {
         const previous = questions.get(question);
-        if (previous !== undefined) result.warnings.push({ row, field: "question", message: `Question matches row ${previous}` });
+        if (previous !== undefined) result.warnings.push({ row, field: "question", message: en.csv.duplicateQuestion(previous) });
         else questions.set(question, row);
       }
 
       const tagCell = cell("tags").trim();
       if (tagCell) {
         const rowTags = tagCell.split("|", maxQuizTags + 1);
-        if (rowTags.length > maxQuizTags) error("tags", "Use at most 20 tags per row");
+        if (rowTags.length > maxQuizTags) error("tags", en.csv.rowTags);
         const before = tags.size;
         for (const raw of rowTags) {
           const tag = quizTagSchema.safeParse(raw.trim());
           if (tag.success) tags.add(tag.data);
           else error("tags", tag.error.issues[0].message);
         }
-        if (tags.size > maxQuizTags && tags.size !== before) error("tags", "Use at most 20 quiz tags across all rows");
+        if (tags.size > maxQuizTags && tags.size !== before) error("tags", en.csv.quizTags);
       }
 
       const type = cell("type").trim();
@@ -159,7 +160,7 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
           });
           const letters = type === "single" ? [correct] : correct.split(",").map((letter) => letter.trim());
           missingCorrectOption = letters.some((letter) => !sourceIds.has(letter));
-          if (missingCorrectOption) error("correct", "Use letters for existing option columns");
+          if (missingCorrectOption) error("correct", en.csv.existingOptions);
           item = { ...base, options, correct: letters.map((letter) => sourceIds.get(letter)) };
           break;
         }
@@ -170,7 +171,7 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
           item = { ...base, accepted: cell("correct").split("|"), match: cell("match").trim() || "exact" };
           break;
         case "flashcard":
-          if (correct) error("correct", "Leave correct empty for a flashcard");
+          if (correct) error("correct", en.csv.flashcardCorrect);
           item = { ...base, back: cell("back") };
           break;
       }
@@ -193,8 +194,8 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
   });
 
   result.tags = [...tags];
-  if (row === 0) result.errors.push({ row: 1, message: "CSV header is required" });
-  if (row > 0 && result.itemCount === 0) result.errors.push({ message: "CSV must contain at least one item" });
+  if (row === 0) result.errors.push({ row: 1, message: en.csv.missingHeader });
+  if (row > 0 && result.itemCount === 0) result.errors.push({ message: en.csv.missingItems });
   if (result.errors.length === 0) {
     const timestamp = now.toISOString();
     result.quiz = { schemaVersion: 1, id: newUuid(), title, tags: [...result.tags], items, createdAt: timestamp, updatedAt: timestamp };
@@ -204,7 +205,7 @@ export function parseQuizCsv(input: string, title: string, now = new Date()): Cs
 
 export function exportQuizCsv(quiz: Quiz): string {
   if (quiz.tags.some((tag) => tag.includes("|"))) {
-    throw new Error("CSV tags cannot contain a pipe character");
+    throw new Error(en.csv.tagPipe);
   }
   const data = quiz.items.map((item, index) => {
     const row: Partial<Record<Column, string>> = {
@@ -226,7 +227,7 @@ export function exportQuizCsv(quiz: Quiz): string {
         break;
       case "fill":
         if (item.accepted.some((answer) => answer.includes("|"))) {
-          throw new Error(`CSV accepted answers cannot contain a pipe character (item ${index + 1})`);
+          throw new Error(en.csv.answerPipe(index + 1));
         }
         row.correct = item.accepted.join("|");
         row.match = item.match;

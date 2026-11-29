@@ -442,6 +442,10 @@ together. Tags are trimmed around `|` and combined in first-seen order.
   replaces the current library, settings, cards, and reviews after validating
   the complete file, including IDs and item references. AI credentials are
   excluded.
+- The optional top-level `aiPreferences` contains `baseUrl`, `model`, and
+  `sendImages`, without a key or key-presence metadata. Older backups without
+  this field preserve current AI preferences. Existing keys remain bound to
+  their provider origin when preferences are restored.
 
 ## 12. AI generation
 
@@ -538,6 +542,8 @@ Behaviour:
 - Default parameters; desired retention 0.9 (UI for tuning is deferred).
 - Timestamps are stored in UTC; daily limits are calculated in the user's local
   timezone (IANA timezone stored per user/device).
+- Browser sign-in supplies its IANA timezone to initialize an account's study
+  settings once. Later sign-ins preserve the account's saved timezone and limits.
 - Card state and review log shapes are in [Appendix D](#appendix-d--fsrs-state-and-rating-mapping).
 - Editing an item keeps its card. A type or correct-answer change resets the
   card and preserves its review log. Deleting an item clears both.
@@ -871,13 +877,14 @@ UI does not render them.
 
 - React 19 + Vite + TypeScript.
 - React Router for routes.
-- TanStack Query for server-mode data; Zustand for local UI/session state.
-- Tailwind CSS v4 + Radix primitives for accessible dialogs, menus, and
-  popovers; Lucide icons.
+- React hooks for asynchronous data and local UI/session state.
+- Shared CSS and semantic HTML controls, including accessible native dialogs.
 - `ts-fsrs` for scheduling.
-- Papa Parse for CSV; Zod for schema validation; React Hook Form for forms.
+- Papa Parse for CSV; Zod for schema validation; native forms.
 - `idb` for IndexedDB.
-- `i18next` + `react-i18next`; English resources, no hard-coded UI strings.
+- Typed English resources in `web/src/app/en.ts`; user-facing interface text
+  and custom validation messages belong in those resources. A translation
+  runtime can be introduced when another locale is supported.
 
 ### Routes
 

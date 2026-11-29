@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { en } from "../app/en";
 import { useResource, useTask } from "../app/hooks";
 import { ErrorText, ReadingError } from "../app/parts";
 import { aiImageTypes, aiLimits, type AiClient, type AiSettings as SettingsValues } from "../lib/ai";
@@ -9,7 +10,7 @@ export function AiSettings({ client }: { client: AiClient }) {
   const resource = useResource(load);
 
   return <section className="surface stack">
-    <h2>AI provider</h2>
+    <h2>{en.ai.provider}</h2>
     {resource.value ? <AiSettingsForm client={client} initial={resource.value} />
       : <ReadingError error={resource.error} retry={resource.retry} />}
   </section>;
@@ -35,28 +36,28 @@ function AiSettingsForm({ client, initial }: { client: AiClient; initial: Settin
   }
 
   return <form className="stack" autoComplete="off" onSubmit={submit} onChange={() => setSaved(false)}>
-    <p className="notice">When you generate a quiz, your prompt, source text, and selected images are sent to your configured provider.</p>
-    <label className="field">Provider base URL
-      <input type="url" placeholder="https://api.openai.com/v1" maxLength={aiLimits.baseUrlChars} value={settings.baseUrl}
+    <p className="notice">{en.ai.privacy}</p>
+    <label className="field">{en.ai.baseUrl}
+      <input type="url" placeholder={en.ai.baseUrlExample} maxLength={aiLimits.baseUrlChars} value={settings.baseUrl}
         disabled={task.busy} onChange={(event) => setSettings({ ...settings, baseUrl: event.target.value })} />
     </label>
-    <label className="field">Model
+    <label className="field">{en.ai.model}
       <input maxLength={aiLimits.modelChars} value={settings.model} disabled={task.busy}
         onChange={(event) => setSettings({ ...settings, model: event.target.value })} />
     </label>
-    <label className="field">API key
+    <label className="field">{en.ai.key}
       <input type="password" autoComplete="new-password" maxLength={aiLimits.keyChars} value={key}
         disabled={task.busy || removeKey} onChange={(event) => setKey(event.target.value)} />
-      <span className="hint">{settings.hasKey ? "An API key is saved. Leave this field empty to keep it for the same provider. " : ""}
-        {client.mode === "browser" ? "The key is saved in this browser profile." : "The server stores the key encrypted for your account."}</span>
+      <span className="hint">{settings.hasKey ? en.ai.savedKey : ""}
+        {client.mode === "browser" ? en.ai.browserKey : en.ai.serverKey}</span>
     </label>
     {settings.hasKey && <label className="choice"><input type="checkbox" checked={removeKey} disabled={task.busy}
-      onChange={(event) => { setRemoveKey(event.target.checked); setKey(""); }} /> Remove saved API key</label>}
+      onChange={(event) => { setRemoveKey(event.target.checked); setKey(""); }} /> {en.ai.removeKey}</label>}
     <label className="choice"><input type="checkbox" checked={settings.sendImages} disabled={task.busy}
-      onChange={(event) => setSettings({ ...settings, sendImages: event.target.checked })} /> Send images to the AI provider</label>
+      onChange={(event) => setSettings({ ...settings, sendImages: event.target.checked })} /> {en.ai.sendImages}</label>
     <ErrorText>{task.error}</ErrorText>
-    {saved && <p role="status">AI settings saved.</p>}
-    <div><button className="button primary" type="submit" disabled={task.busy}>Save AI settings</button></div>
+    {saved && <p role="status">{en.ai.saved}</p>}
+    <div><button className="button primary" type="submit" disabled={task.busy}>{en.ai.save}</button></div>
   </form>;
 }
 
@@ -66,10 +67,10 @@ export function AiGenerator({ client, onCsv }: { client: AiClient; onCsv: (csv: 
   const settings = resource.value;
 
   return <section className="surface stack">
-    <h2>Generate with AI</h2>
+    <h2>{en.ai.generate}</h2>
     {settings ? settings.baseUrl && settings.model
       ? <GenerationForm client={client} settings={settings} onCsv={onCsv} />
-      : <p>Set your provider base URL and model in <Link to="/settings">Settings</Link> to generate a quiz here.</p>
+      : <p>{en.ai.configureStart}<Link to="/settings">{en.settings}</Link>{en.ai.configureEnd}</p>
       : <ReadingError error={resource.error} retry={resource.retry} />}
   </section>;
 }
@@ -102,7 +103,7 @@ function GenerationForm({ client, settings, onCsv }: { client: AiClient; setting
         if (controller.signal.aborted) return;
         onCsv(csv);
         clearImages();
-        setStatus("CSV ready for preview.");
+        setStatus(en.ai.ready);
       } catch (error) {
         if (!controller.signal.aborted) throw error;
       } finally {
@@ -112,26 +113,26 @@ function GenerationForm({ client, settings, onCsv }: { client: AiClient; setting
   }
 
   return <form className="stack" autoComplete="off" onSubmit={submit}>
-    <p className="notice">Generation sends your prompt, source text{settings.sendImages ? ", and any selected images" : ""} to <strong>{settings.baseUrl}</strong>.</p>
-    <label className="field">Prompt
+    <p className="notice">{en.ai.noticeStart}{settings.sendImages ? en.ai.noticeImages : ""}{en.ai.noticeProvider}<strong>{settings.baseUrl}</strong>{en.ai.noticeEnd}</p>
+    <label className="field">{en.ai.prompt}
       <textarea name="prompt" required rows={3} maxLength={aiLimits.promptBytes} disabled={task.busy} />
     </label>
-    <label className="field">Source text (optional)
+    <label className="field">{en.ai.source}
       <textarea name="source" rows={5} maxLength={aiLimits.sourceBytes} disabled={task.busy} />
     </label>
     {settings.sendImages ? <>
-      <label className="field">Source images (optional)
+      <label className="field">{en.ai.images}
         <input ref={files} type="file" accept={aiImageTypes.join(",")} multiple disabled={task.busy}
           onChange={(event) => setAttachmentCount(event.target.files?.length ?? 0)} />
-        <span className="hint">Choose up to 8 JPEG, PNG, WebP, or GIF images with a combined size of 20 MiB or less.</span>
+        <span className="hint">{en.ai.imageHint}</span>
       </label>
-      {attachmentCount > 0 && <div><button className="button" type="button" disabled={task.busy} onClick={clearImages}>Clear images</button></div>}
-    </> : <p className="hint">Sending images is off in <Link to="/settings">Settings</Link>.</p>}
+      {attachmentCount > 0 && <div><button className="button" type="button" disabled={task.busy} onClick={clearImages}>{en.ai.clearImages}</button></div>}
+    </> : <p className="hint">{en.ai.imagesOff}<Link to="/settings">{en.settings}</Link>{en.ai.noticeEnd}</p>}
     <ErrorText>{task.error}</ErrorText>
-    {(task.busy || status) && <p role="status">{task.busy ? "Generating a quiz…" : status}</p>}
+    {(task.busy || status) && <p role="status">{task.busy ? en.ai.generating : status}</p>}
     <div className="actions">
-      <button className="button primary" type="submit" disabled={task.busy}>Generate CSV</button>
-      {task.busy && <button className="button" type="button" onClick={() => active.current?.abort()}>Cancel</button>}
+      <button className="button primary" type="submit" disabled={task.busy}>{en.ai.generateCsv}</button>
+      {task.busy && <button className="button" type="button" onClick={() => active.current?.abort()}>{en.cancel}</button>}
     </div>
   </form>;
 }

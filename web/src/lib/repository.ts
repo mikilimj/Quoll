@@ -1,9 +1,11 @@
 import type { Quiz } from "../domain/quiz";
+import { en } from "../app/en";
 import type { StudySettings, ReviewEntry, ReviewOperation, StoredCard } from "../domain/scheduling";
+import type { AiPreferences } from "./ai";
 
 export type Settings = StudySettings;
 export type Progress = { cards: StoredCard[]; reviews: ReviewEntry[]; settings: Settings };
-export type Backup = Progress & { schemaVersion: 1; quizzes: Quiz[] };
+export type Backup = Progress & { schemaVersion: 1; quizzes: Quiz[]; aiPreferences?: AiPreferences };
 export type QuizRecord = { quiz: Quiz; version: string };
 export type QuizSummary = Pick<Quiz, "id" | "title" | "description" | "tags" | "createdAt" | "updatedAt"> & {
   itemCount: number;
@@ -26,4 +28,4 @@ export interface DataRepository extends QuizRepository, ProgressRepository {
   restore(backup: Backup): Promise<void>;
 }
 
-export const conflict = "The quiz or its progress changed. Reopen it and try again.";
+export const conflict = en.progressConflict;

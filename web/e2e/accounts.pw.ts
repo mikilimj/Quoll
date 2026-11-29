@@ -77,6 +77,95 @@ test("accounts have private libraries and signed-in progress follows the account
   }
 });
 
+test("a new account uses the browser time zone and preserves a chosen time zone on sign-in", async ({ page, browser, baseURL }) => {
+  await signIn(page, "Admin", "quoll-test-administrator");
+  await page.getByRole("link", { name: "Users" }).click();
+  const username = `TimeZone-${Date.now()}`;
+  const password = await createUser(page, username);
+  const device = await browser.newContext({ baseURL, timezoneId: "Europe/Warsaw" });
+  try {
+    const learner = await device.newPage();
+    await signIn(learner, username, password);
+    const initial = await learner.request.get("/api/progress");
+    expect(initial.ok()).toBeTruthy();
+    expect((await initial.json()).settings.timeZone).toBe("Europe/Warsaw");
+    await learner.getByRole("link", { name: "Settings", exact: true }).click();
+    await learner.getByLabel("Time zone").fill("America/New_York");
+    await learner.getByRole("button", { name: "Save settings", exact: true }).click();
+    await expect(learner.getByRole("status")).toContainText("Settings saved.");
+    await learner.getByRole("button", { name: "Sign out", exact: true }).click();
+    await signIn(learner, username, password);
+    const updated = await learner.request.get("/api/progress");
+    expect(updated.ok()).toBeTruthy();
+    expect((await updated.json()).settings.timeZone).toBe("America/New_York");
+  } finally {
+    await device.close();
+  }
+});
+
+for (const scenario of [
+  { type: "truefalse", failure: "save response" },
+  { type: "flashcard", failure: "save response" },
+  { type: "flashcard", failure: "progress refresh" },
+] as const) {
+  test(`Study retries the original ${scenario.type} review after a failed ${scenario.failure}`, async ({ page }) => {
+    await signIn(page, "Admin", "quoll-test-administrator");
+    await page.getByRole("link", { name: "Import CSV" }).click();
+    const title = `Retry ${scenario.type} ${scenario.failure}`;
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
+    await page.getByLabel("Or paste CSV").fill(scenario.type === "truefalse"
+      ? "type,question,correct\ntruefalse,Quolls are marsupials,true"
+      : "type,question,back\nflashcard,Where are quolls native?,Australasia");
+    await page.getByRole("button", { name: "Preview import" }).click();
+    await page.getByRole("button", { name: "Import quiz" }).click();
+    await expect(page).toHaveURL(/\/quiz\/[0-9a-f-]+$/i);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    const quizId = page.url().split("/").at(-1)!;
+    await page.getByRole("link", { name: "Study", exact: true }).click();
+    if (scenario.type === "flashcard") await page.getByRole("button", { name: "Reveal answer" }).click();
+    else await page.getByRole("radio", { name: "True", exact: true }).check();
+
+    const attempts: unknown[] = [];
+    await page.route("**/api/progress/batch", async (route) => {
+      attempts.push(route.request().postDataJSON());
+      if (scenario.failure === "save response" && attempts.length === 1) {
+        expect((await route.fetch()).status()).toBe(204);
+        await route.abort();
+      } else await route.continue();
+    });
+    if (scenario.failure === "progress refresh") {
+      let failed = false;
+      await page.route("**/api/progress", (route) => {
+        if (failed) return route.continue();
+        failed = true;
+        return route.fulfill({ status: 503, json: { error: { message: "Progress refresh failed" } } });
+      });
+    }
+
+    const submit = () => page.getByRole("button", {
+      name: scenario.type === "flashcard" ? "Good" : "Check answer", exact: true,
+    }).click();
+    await submit();
+    await expect(page.getByRole("alert")).toContainText(scenario.failure === "save response"
+      ? "The Quoll server is unreachable" : "Progress refresh failed");
+    if (scenario.type === "flashcard") {
+      await expect(page.getByRole("button", { name: "Again", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Easy", exact: true })).toBeDisabled();
+    } else await expect(page.getByRole("radio", { name: "False", exact: true })).toBeDisabled();
+    await submit();
+    if (scenario.type === "truefalse") {
+      await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+    }
+    await expect(page.getByRole("heading", { name: "You’re all caught up" })).toBeVisible();
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    const progress = await (await page.request.get(`/api/progress?quizId=${quizId}`)).json();
+    expect(progress.reviews).toHaveLength(1);
+    expect(progress.reviews[0].rating).toBe(3);
+  });
+}
+
 test("signed-in AI streams through the account API and confirms import manually", async ({ page }) => {
   let generated = false;
   await page.route("**/api/ai/settings", (route) => route.fulfill({ json: {

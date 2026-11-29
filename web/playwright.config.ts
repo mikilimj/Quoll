@@ -6,10 +6,12 @@ const chromium = devices["Desktop Chrome"];
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.pw.ts",
+  // Shared-mode restore tests replace the same server library used by other files.
+  workers: selfHosted ? 1 : undefined,
   use: { trace: "retain-on-failure" },
   projects: selfHosted
     ? [
-      { name: "auth-off", testMatch: "**/shared.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4174/" } },
+      { name: "auth-off", testMatch: ["**/shared.pw.ts", "**/ai.pw.ts"], use: { ...chromium, baseURL: "http://127.0.0.1:4174/" } },
       { name: "auth-on", testMatch: "**/accounts.pw.ts", use: { ...chromium, baseURL: "http://127.0.0.1:4175/" } },
     ]
     : [{ name: "pages", testMatch: ["**/browser.pw.ts", "**/ai.pw.ts"], use: { ...chromium, baseURL: "http://127.0.0.1:4173/Quoll/" } }],

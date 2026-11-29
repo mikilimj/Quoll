@@ -1,5 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Item, Quiz } from "../domain/quiz";
+import { en } from "../app/en";
+import { createBrowserAiClient, type AiPreferences } from "./ai";
+import { parseBackup } from "./backup";
 import {
   answerSignature, DEFAULT_DAILY_LIMITS, progressInvalidations,
   type ReviewEntry, type ReviewOperation, type StoredCard,
@@ -31,6 +34,7 @@ const cardKey = (quizId: string, itemId: string): [string, string] => [quizId, i
 
 export class BrowserRepository implements DataRepository {
   private database?: Promise<IDBPDatabase<QuollDB>>;
+  private readonly ai = createBrowserAiClient();
 
   private db() {
     this.database ??= openDB<QuollDB>("quoll", 1, {
@@ -177,22 +181,25 @@ export class BrowserRepository implements DataRepository {
       tx.objectStore("reviewLog").getAll(), tx.objectStore("settings").get(settingsKey),
     ]);
     await tx.done;
-    return { schemaVersion: 1, quizzes, cards, reviews, settings: settings ?? defaultSettings() };
+    return { schemaVersion: 1, quizzes, cards, reviews, settings: settings ?? defaultSettings(), aiPreferences: this.ai.backupPreferences() };
   }
 
   async restore(backup: Backup) {
-    await this.replace(backup, { quizzes: backup.quizzes });
+    const checked = parseBackup(JSON.stringify(backup));
+    if (!checked) throw new Error(en.backupInvalid);
+    await this.replace(checked, { quizzes: checked.quizzes, aiPreferences: checked.aiPreferences });
   }
 
-  async replaceProgress(progress: Progress) {
-    const rollback = await this.replace(progress, { capture: true });
+  async replaceProgress(progress: Progress & { aiPreferences?: AiPreferences }) {
+    const rollback = await this.replace(progress, { capture: true, aiPreferences: progress.aiPreferences });
     return async () => {
       if (!rollback) throw new Error(conflict);
       await this.replace(rollback.previous, { ifCurrent: rollback.current });
+      rollback.rollbackAi?.();
     };
   }
 
-  private async replace(progress: StoredProgress, options: { quizzes?: Quiz[]; capture?: boolean; ifCurrent?: string }) {
+  private async replace(progress: StoredProgress, options: { quizzes?: Quiz[]; capture?: boolean; ifCurrent?: string; aiPreferences?: AiPreferences }) {
     const tx = (await this.db()).transaction(stores, "readwrite");
     const quizzes = tx.objectStore("quizzes");
     const cards = tx.objectStore("progress");
@@ -205,9 +212,11 @@ export class BrowserRepository implements DataRepository {
       return { cards: savedCards, reviews: savedReviews, settings: savedSettings };
     };
     const jobs: Promise<unknown>[] = [tx.done];
+    let rollbackAi: (() => void) | undefined;
     try {
       const previous = options.capture || options.ifCurrent !== undefined ? await snapshot() : undefined;
       if (options.ifCurrent !== undefined && JSON.stringify(previous) !== options.ifCurrent) throw new Error(conflict);
+      if (options.aiPreferences) rollbackAi = this.ai.restorePreferences(options.aiPreferences);
       if (options.quizzes) {
         jobs.push(quizzes.clear());
         for (const quiz of options.quizzes) jobs.push(quizzes.add(quiz));
@@ -219,12 +228,13 @@ export class BrowserRepository implements DataRepository {
       jobs.push(progress.settings ? settings.put(progress.settings, settingsKey) : settings.delete(settingsKey));
       if (options.capture && previous) {
         const [, current] = await Promise.all([Promise.all(jobs), snapshot()]);
-        return { previous, current: JSON.stringify(current) };
+        return { previous, current: JSON.stringify(current), rollbackAi };
       }
       await Promise.all(jobs);
     } catch (error) {
       try { tx.abort(); } catch { /* The request may already have aborted the transaction. */ }
       await Promise.allSettled(jobs);
+      rollbackAi?.();
       throw error;
     }
   }

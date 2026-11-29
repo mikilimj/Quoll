@@ -7,28 +7,7 @@ import { assertResponse, type RequestApi, type Session, type User } from "../lib
 
 const usersPath = "/api/admin/users";
 const usernamePattern = "[A-Za-z0-9._\\-]{3,32}";
-const accountText = {
-  add: "Create user",
-  title: "Users",
-  current: "Current password",
-  next: "New password",
-  change: "Change password",
-  changed: "Password changed.",
-  managed: "The host manages the Admin password through ADMIN_PASSWORD.",
-  status: "Account status",
-  enabled: "Enabled",
-  disabled: "Disabled",
-  enable: "Enable",
-  disable: "Disable",
-  rename: "Rename",
-  reset: "Reset password",
-  quick: "Regenerate for 5 minutes",
-  delete: "Delete user",
-  deleteConfirm: "Delete this user and their private library and progress?",
-  pending: "Pending password",
-  pendingHint: "Give this password to the user securely. It is shown once and becomes their password after the first login.",
-  expiry: "Expires",
-} as const;
+const accountText = en.accounts;
 
 type AdminUser = User & { disabled: boolean; envManaged: boolean };
 type Pending = { user: AdminUser; pendingPassword: string; expiresAt: string };
@@ -49,7 +28,10 @@ export function SignIn({ request, update }: { request: RequestApi; update: (sess
         const values = new FormData(event.currentTarget);
         void task.run(async () => {
           update(await json<Session>(request, "/api/auth/login", {
-            method: "POST", body: JSON.stringify({ username: values.get("username"), password: values.get("password") }),
+            method: "POST", body: JSON.stringify({
+              username: values.get("username"), password: values.get("password"),
+              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+            }),
           }));
         });
       }}>

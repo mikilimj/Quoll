@@ -411,8 +411,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		TimeZone string `json:"timeZone"`
 	}
 	if !readJSON(w, r, &input, 8192) {
+		return
+	}
+	if input.TimeZone != "" && !(studySettings{TimeZone: input.TimeZone}).valid() {
+		apiError(w, http.StatusUnprocessableEntity, "validation_failed", "Enter a valid IANA time zone")
 		return
 	}
 	if !validUsername(input.Username) || !validPassword(input.Password) {
@@ -471,6 +476,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if pendingOK {
 		if err := s.replacePassword(ctx, tx, fresh.ID, fresh.pending.String); err != nil {
+			storageError(w, err)
+			return
+		}
+	}
+	if input.TimeZone != "" {
+		// Initialize once: another device must not replace the learner's chosen settings.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO study_settings (user_id, time_zone, new_limit, review_limit)
+			VALUES (?, ?, 20, 200) ON CONFLICT(user_id) DO NOTHING`, fresh.ID, input.TimeZone); err != nil {
 			storageError(w, err)
 			return
 		}

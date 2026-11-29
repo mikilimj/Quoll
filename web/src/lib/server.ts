@@ -2,6 +2,8 @@ import { en } from "../app/en";
 import type { Quiz } from "../domain/quiz";
 import { answerSignature, type ReviewOperation } from "../domain/scheduling";
 import { BrowserRepository } from "./browser";
+import { createBrowserAiClient } from "./ai";
+import { parseBackup } from "./backup";
 import {
   conflict, type Backup, type DataRepository, type Progress, type QuizFilters, type QuizRecord,
   type QuizSummary, type Settings,
@@ -94,7 +96,10 @@ export class ServerRepository implements DataRepository {
     });
     await assertResponse(response);
     const saved = await response.json() as Quiz;
-    if (!this.signedIn) await this.browser.reconcile(saved.id, saved.items);
+    if (!this.signedIn) {
+      await this.browser.reconcile(saved.id, saved.items);
+      if (!previous) void navigator.storage?.persist?.().catch(() => false);
+    }
     return { quiz: saved, version: revision(response) };
   }
 
@@ -141,13 +146,16 @@ export class ServerRepository implements DataRepository {
     const items = new Map(quizzes.flatMap((quiz) => quiz.items.map((item) =>
       [`${quiz.id}/${item.id}`, answerSignature(item)] as const)));
     return {
-      schemaVersion: 1, quizzes, settings: progress.settings,
+      schemaVersion: 1, quizzes, settings: progress.settings, aiPreferences: createBrowserAiClient().backupPreferences(),
       cards: progress.cards.filter((card) => items.get(`${card.quizId}/${card.itemId}`) === card.answerSignature),
       reviews: progress.reviews.filter((review) => items.has(`${review.quizId}/${review.itemId}`)),
     };
   }
 
   async restore(backup: Backup) {
+    const checked = parseBackup(JSON.stringify(backup));
+    if (!checked) throw new Error(en.backupInvalid);
+    backup = checked;
     const before = await this.request("/api/backup");
     await assertResponse(before);
     const request: RequestInit = {

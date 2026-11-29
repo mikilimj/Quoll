@@ -8,7 +8,9 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -114,7 +116,38 @@ func validateBackupQuizzes(records []json.RawMessage) ([]quiz, error) {
 type accountBackup struct {
 	SchemaVersion int               `json:"schemaVersion"`
 	Quizzes       []json.RawMessage `json:"quizzes"`
+	AIPreferences *aiPreferences    `json:"aiPreferences,omitempty"`
 	progressData
+}
+
+type aiPreferences struct {
+	BaseURL    *string `json:"baseUrl"`
+	Model      *string `json:"model"`
+	SendImages *bool   `json:"sendImages"`
+}
+
+func (p aiPreferences) valid() bool {
+	if p.BaseURL == nil || p.Model == nil || p.SendImages == nil || len(*p.BaseURL) > 2048 || len(*p.Model) > 256 {
+		return false
+	}
+	if *p.BaseURL == "" {
+		return true
+	}
+	u, err := url.Parse(*p.BaseURL)
+	if err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(*p.BaseURL, "#") {
+		return false
+	}
+	return u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()))
+}
+
+func readAIPreferences(ctx context.Context, tx *sql.Tx, owner string) (*aiPreferences, error) {
+	baseURL, model, sendImages := "", "", true
+	err := tx.QueryRowContext(ctx, `SELECT base_url, model, send_images FROM ai_settings WHERE owner_id = ?`, owner).
+		Scan(&baseURL, &model, &sendImages)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return &aiPreferences{&baseURL, &model, &sendImages}, nil
 }
 
 func (b accountBackup) etag() (string, error) {
@@ -128,7 +161,11 @@ func readAccountBackup(ctx context.Context, tx *sql.Tx, owner string) (accountBa
 		return accountBackup{}, err
 	}
 	progress, err := readProgress(ctx, tx, owner, "")
-	return accountBackup{SchemaVersion: 1, Quizzes: library.Quizzes, progressData: progress}, err
+	if err != nil {
+		return accountBackup{}, err
+	}
+	ai, err := readAIPreferences(ctx, tx, owner)
+	return accountBackup{SchemaVersion: 1, Quizzes: library.Quizzes, AIPreferences: ai, progressData: progress}, err
 }
 
 type accountRestore struct {
@@ -137,11 +174,15 @@ type accountRestore struct {
 	Cards         []storedCard      `json:"cards"`
 	Reviews       []reviewEntry     `json:"reviews"`
 	Settings      studySettings     `json:"settings"`
+	AIPreferences *aiPreferences    `json:"aiPreferences,omitempty"`
 }
 
 func (b *accountRestore) validate() ([]quiz, error) {
 	if b.SchemaVersion != 1 || b.Quizzes == nil || b.Cards == nil || b.Reviews == nil || !b.Settings.valid() {
 		return nil, errors.New("expected a version 1 backup with quizzes, cards, reviews and study settings")
+	}
+	if b.AIPreferences != nil && !b.AIPreferences.valid() {
+		return nil, errors.New("invalid AI preferences")
 	}
 	quizzes, err := validateBackupQuizzes(b.Quizzes)
 	if err != nil {
@@ -269,6 +310,14 @@ func (s *Server) restoreAccount(ctx context.Context, owner, ifMatch string, quiz
 	}
 	if err := saveStudySettings(ctx, tx, owner, replacement.Settings); err != nil {
 		return accountBackup{}, "", err
+	}
+	if p := replacement.AIPreferences; p != nil {
+		// Credentials retain their original provider binding and are never imported.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO ai_settings (owner_id, base_url, origin, model, send_images)
+			VALUES (?, ?, '', ?, ?) ON CONFLICT(owner_id) DO UPDATE SET base_url = excluded.base_url,
+			model = excluded.model, send_images = excluded.send_images`, owner, *p.BaseURL, *p.Model, *p.SendImages); err != nil {
+			return accountBackup{}, "", err
+		}
 	}
 	current, err := readAccountBackup(ctx, tx, owner)
 	if err != nil {

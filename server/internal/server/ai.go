@@ -29,11 +29,16 @@ func (s *Server) aiSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		settings := publicAISettings{SendImages: true}
-		err := s.db.QueryRowContext(ctx, `SELECT base_url, model, key_ciphertext IS NOT NULL, send_images
-			FROM ai_settings WHERE owner_id = ?`, owner).Scan(&settings.BaseURL, &settings.Model, &settings.HasKey, &settings.SendImages)
+		var keyOrigin string
+		err := s.db.QueryRowContext(ctx, `SELECT base_url, model, key_ciphertext IS NOT NULL, send_images, origin
+			FROM ai_settings WHERE owner_id = ?`, owner).Scan(&settings.BaseURL, &settings.Model, &settings.HasKey, &settings.SendImages, &keyOrigin)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			aiStorageError(w)
 			return
+		}
+		if settings.HasKey {
+			_, origin, err := aiProviderURL(settings.BaseURL, s.ai.hosts)
+			settings.HasKey = err == nil && origin == keyOrigin
 		}
 		writeJSON(w, http.StatusOK, settings)
 	case http.MethodPut:

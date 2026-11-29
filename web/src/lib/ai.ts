@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiErrors, en } from "../app/en";
 import example from "../../../shared/examples/quoll-example.csv?raw";
 import promptTemplate from "../../../shared/examples/quoll-csv-prompt.txt?raw";
 
@@ -8,16 +9,17 @@ const settingsSchema = z.object({
   sendImages: z.boolean(),
 });
 const publicSettingsSchema = settingsSchema.extend({ hasKey: z.boolean() });
-const savedSettingsSchema = settingsSchema.extend({ key: z.string() });
+const savedSettingsSchema = settingsSchema.extend({ key: z.string(), keyOrigin: z.string().optional() });
 const completionsSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
 const generationSchema = z.object({ csv: z.string() });
 
 export type AiSettings = z.infer<typeof publicSettingsSchema>;
+export type AiPreferences = z.infer<typeof settingsSchema>;
 export type AiSettingsUpdate = z.infer<typeof settingsSchema> & { key?: string };
 type AiRequest = (path: string, init?: RequestInit) => Promise<Response>;
-type AiStorage = Pick<Storage, "getItem" | "setItem">;
+type AiStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type SavedSettings = z.infer<typeof savedSettingsSchema>;
 type Generation = { prompt: string; source: string; images?: File[] };
 
@@ -51,40 +53,50 @@ function providerUrl(baseUrl: string) {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new Error("Enter a valid AI provider base URL.");
+    throw new Error(aiErrors.providerInvalid);
   }
   const loopback = url.hostname === "localhost" || url.hostname === "[::1]" || url.hostname.startsWith("127.")
     && /^(\d+\.){3}\d+$/.test(url.hostname);
   if (url.username || url.password || url.search || url.hash
     || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
-    throw new Error("Use an HTTPS provider base URL without credentials, a query, or a fragment. HTTP is available on loopback.");
+    throw new Error(aiErrors.providerHttps);
   }
   return url;
 }
 
-function publicSettings({ baseUrl, model, sendImages, key }: SavedSettings): AiSettings {
-  return { baseUrl, model, sendImages, hasKey: key.length > 0 };
+function publicSettings({ baseUrl, model, sendImages, key, keyOrigin }: SavedSettings): AiSettings {
+  return { baseUrl, model, sendImages, hasKey: key.length > 0 && Boolean(baseUrl) && keyOrigin === providerUrl(baseUrl).origin };
 }
+
+export const aiPreferencesSchema = settingsSchema.strict().refine((settings) => {
+  try {
+    cleanSettings(settings);
+    if (settings.baseUrl) providerUrl(settings.baseUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}, aiErrors.backupPreferenceInvalid);
 
 function cleanSettings({ baseUrl, model, key, sendImages }: AiSettingsUpdate): AiSettingsUpdate {
   baseUrl = baseUrl.trim();
   model = model.trim();
   key = key?.trim();
   if (baseUrl.length > aiLimits.baseUrlChars || model.length > aiLimits.modelChars || (key?.length ?? 0) > aiLimits.keyChars) {
-    throw new Error("An AI setting exceeds its length limit.");
+    throw new Error(aiErrors.settingsTooLong);
   }
-  if (key && !/^[\x21-\x7e]+$/.test(key)) throw new Error("Enter an API key without spaces or special formatting.");
+  if (key && !/^[\x21-\x7e]+$/.test(key)) throw new Error(aiErrors.keyInvalid);
   return { baseUrl, model, sendImages, key };
 }
 
 function validateText(prompt: string, source: string) {
-  if (!prompt.trim()) throw new Error("Enter a prompt for the quiz.");
+  if (!prompt.trim()) throw new Error(aiErrors.promptRequired);
   const encoder = new TextEncoder();
   if (prompt.length > aiLimits.promptBytes || encoder.encode(prompt).length > aiLimits.promptBytes) {
-    throw new Error("The prompt exceeds 16 KiB.");
+    throw new Error(aiErrors.promptTooLarge);
   }
   if (source.length > aiLimits.sourceBytes || encoder.encode(source).length > aiLimits.sourceBytes) {
-    throw new Error("The source text exceeds 256 KiB.");
+    throw new Error(aiErrors.sourceTooLarge);
   }
 }
 
@@ -102,20 +114,20 @@ function matchesImage(bytes: Uint8Array, type: string) {
 
 async function encodeImages(images: File[], signal?: AbortSignal) {
   if (images.length > aiLimits.images || images.reduce((total, image) => total + image.size, 0) > aiLimits.imageBytes) {
-    throw new Error("Choose up to 8 images with a combined size of 20 MiB or less.");
+    throw new Error(aiErrors.imagesTooLarge);
   }
   const encoded: string[] = [];
   for (const image of images) {
     signal?.throwIfAborted();
-    if (!aiImageTypes.includes(image.type)) throw new Error("Use JPEG, PNG, WebP, or GIF images.");
+    if (!aiImageTypes.includes(image.type)) throw new Error(aiErrors.imageType);
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await image.arrayBuffer());
     } catch {
-      throw new Error("An attached image could not be read.");
+      throw new Error(aiErrors.imageUnreadable);
     }
     signal?.throwIfAborted();
-    if (!matchesImage(bytes, image.type)) throw new Error("An attached image does not match its file type.");
+    if (!matchesImage(bytes, image.type)) throw new Error(aiErrors.imageMismatch);
     let base64 = "";
     const chunkSize = 12 * 1024;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
@@ -129,10 +141,10 @@ async function encodeImages(images: File[], signal?: AbortSignal) {
 async function readJson(response: Response, limit: number): Promise<unknown> {
   if (Number(response.headers.get("Content-Length")) > limit) {
     void response.body?.cancel().catch(() => {});
-    throw new AiRequestError("The AI response is too large.");
+    throw new AiRequestError(aiErrors.responseTooLarge);
   }
   const reader = response.body?.getReader();
-  if (!reader) throw new AiRequestError("The AI returned an empty response.");
+  if (!reader) throw new AiRequestError(aiErrors.responseEmpty);
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let body = "";
   let bytes = 0;
@@ -141,7 +153,7 @@ async function readJson(response: Response, limit: number): Promise<unknown> {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > limit) throw new AiRequestError("The AI response is too large.");
+      if (bytes > limit) throw new AiRequestError(aiErrors.responseTooLarge);
       body += decoder.decode(chunk.value, { stream: true });
     }
     body += decoder.decode();
@@ -152,7 +164,7 @@ async function readJson(response: Response, limit: number): Promise<unknown> {
   try {
     return JSON.parse(body) as unknown;
   } catch {
-    throw new AiRequestError("The AI returned an invalid response.");
+    throw new AiRequestError(aiErrors.responseInvalid);
   }
 }
 
@@ -166,10 +178,10 @@ async function requestJson(request: AiRequest, path: string, init: RequestInit, 
     if (!response.ok || response.redirected) {
       void response.body?.cancel().catch(() => {});
       switch (response.status) {
-        case 413: throw new AiRequestError("The AI request is too large.");
-        case 429: throw new AiRequestError("Too many AI requests. Wait and try again.");
+        case 413: throw new AiRequestError(aiErrors.requestTooLarge);
+        case 429: throw new AiRequestError(aiErrors.rateLimited);
         case 408:
-        case 504: throw new AiRequestError("The AI request timed out.");
+        case 504: throw new AiRequestError(aiErrors.timeout);
         default: throw new AiRequestError(failure);
       }
     }
@@ -179,30 +191,33 @@ async function requestJson(request: AiRequest, path: string, init: RequestInit, 
   } catch (error) {
     if (error instanceof AiRequestError) rejected = error;
   }
-  if (timed.aborted) throw new Error("The AI request timed out.");
-  if (init.signal?.aborted) throw new Error("AI request canceled.");
+  if (timed.aborted) throw new Error(aiErrors.timeout);
+  if (init.signal?.aborted) throw new Error(aiErrors.canceled);
   throw rejected ?? new Error(failure);
 }
 
 function checkedSettings(value: unknown) {
   const settings = publicSettingsSchema.safeParse(value);
-  if (!settings.success) throw new Error("The server returned invalid AI settings.");
+  if (!settings.success) throw new Error(aiErrors.settingsInvalid);
   return settings.data;
 }
 
-export function createBrowserAiClient(storage?: AiStorage, request: AiRequest = fetch): AiClient {
+export function createBrowserAiClient(storage?: AiStorage, request: AiRequest = fetch): AiClient & {
+  backupPreferences(): AiPreferences;
+  restorePreferences(preferences?: AiPreferences): () => void;
+} {
   function readSettings(): SavedSettings {
     let raw: string | null;
     try {
       raw = (storage ?? localStorage).getItem(storageKey);
     } catch {
-      throw new Error("This browser could not read your AI settings.");
+      throw new Error(aiErrors.settingsUnreadable);
     }
     if (raw === null) return defaults;
     try {
       const saved = savedSettingsSchema.parse(JSON.parse(raw));
       if (saved.baseUrl) providerUrl(saved.baseUrl);
-      return saved;
+      return { ...saved, keyOrigin: saved.keyOrigin ?? (saved.baseUrl ? providerUrl(saved.baseUrl).origin : "") };
     } catch {
       return defaults;
     }
@@ -210,6 +225,24 @@ export function createBrowserAiClient(storage?: AiStorage, request: AiRequest = 
 
   return {
     mode: "browser",
+    backupPreferences() {
+      const { baseUrl, model, sendImages } = readSettings();
+      return { baseUrl, model, sendImages };
+    },
+    restorePreferences(preferences) {
+      if (!preferences) return () => {};
+      const result = aiPreferencesSchema.safeParse(preferences);
+      if (!result.success) throw new Error(aiErrors.backupPreferenceInvalid);
+      const target = storage ?? localStorage;
+      const previous = target.getItem(storageKey);
+      const next = JSON.stringify({ ...readSettings(), ...result.data });
+      target.setItem(storageKey, next);
+      return () => {
+        if (target.getItem(storageKey) !== next) throw new Error(en.restoreConflict);
+        if (previous === null) target.removeItem(storageKey);
+        else target.setItem(storageKey, previous);
+      };
+    },
     async getSettings() {
       return publicSettings(readSettings());
     },
@@ -217,19 +250,20 @@ export function createBrowserAiClient(storage?: AiStorage, request: AiRequest = 
       const { baseUrl, model, sendImages, key: updatedKey } = cleanSettings(input);
       const previous = readSettings();
       const nextUrl = baseUrl ? providerUrl(baseUrl) : undefined;
-      const previousUrl = previous.baseUrl ? providerUrl(previous.baseUrl) : undefined;
-      const key = updatedKey ?? (nextUrl?.origin === previousUrl?.origin ? previous.key : "");
-      const settings = { baseUrl, model, sendImages, key };
+      const key = updatedKey ?? (nextUrl?.origin === previous.keyOrigin ? previous.key : "");
+      const settings = { baseUrl, model, sendImages, key, keyOrigin: nextUrl?.origin ?? "" };
       try {
         (storage ?? localStorage).setItem(storageKey, JSON.stringify(settings));
       } catch {
-        throw new Error("This browser could not save your AI settings.");
+        throw new Error(aiErrors.settingsUnsaved);
       }
       return publicSettings(settings);
     },
     async generate({ prompt, source, images = [] }, signal) {
-      const { baseUrl, model, key, sendImages } = readSettings();
-      if (!baseUrl || !model) throw new Error("Set an AI provider base URL and model in Settings.");
+      const saved = readSettings();
+      const { baseUrl, model, sendImages } = saved;
+      const key = publicSettings(saved).hasKey ? saved.key : "";
+      if (!baseUrl || !model) throw new Error(aiErrors.notConfigured);
       validateText(prompt, source);
       const url = providerUrl(baseUrl);
       url.pathname = `${url.pathname.replace(/\/+$/, "")}/chat/completions`;
@@ -246,10 +280,10 @@ export function createBrowserAiClient(storage?: AiStorage, request: AiRequest = 
         credentials: "omit",
         referrerPolicy: "no-referrer",
         signal,
-      }, "The AI request failed. Check your provider settings and whether it accepts requests from this browser. You can use the external AI flow instead.");
+      }, aiErrors.browserRequestFailed);
       const result = completionsSchema.safeParse(response);
       const csv = result.success ? result.data.choices[0].message.content : "";
-      if (!csv.trim()) throw new Error("The AI returned no CSV.");
+      if (!csv.trim()) throw new Error(aiErrors.noCsv);
       return csv;
     },
   };
@@ -259,7 +293,7 @@ export function createProxyAiClient(request: AiRequest): AiClient {
   const settingsPath = "/api/ai/settings";
   async function getSettings(signal?: AbortSignal) {
     return checkedSettings(await requestJson(request, settingsPath, { credentials: "same-origin", signal },
-      "The server could not load your AI settings.", settingsJsonLimit));
+      aiErrors.settingsUnavailable, settingsJsonLimit));
   }
 
   return {
@@ -272,7 +306,7 @@ export function createProxyAiClient(request: AiRequest): AiClient {
         headers: jsonHeaders,
         body: JSON.stringify(settings),
         credentials: "same-origin",
-      }, "The server could not save your AI settings. Check the provider base URL, model, and API key.", settingsJsonLimit);
+      }, aiErrors.settingsSaveFailed, settingsJsonLimit);
       return response === undefined ? getSettings() : checkedSettings(response);
     },
     async generate({ prompt, source, images = [] }, signal) {
@@ -284,9 +318,9 @@ export function createProxyAiClient(request: AiRequest): AiClient {
         body: JSON.stringify({ prompt, source, images: attachments }),
         credentials: "same-origin",
         signal,
-      }, "The server could not generate a quiz. Check your AI provider settings or use the external AI flow.");
+      }, aiErrors.serverRequestFailed);
       const result = generationSchema.safeParse(response);
-      if (!result.success || !result.data.csv.trim()) throw new Error("The AI returned no CSV.");
+      if (!result.success || !result.data.csv.trim()) throw new Error(aiErrors.noCsv);
       return result.data.csv;
     },
   };

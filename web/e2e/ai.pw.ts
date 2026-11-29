@@ -1,6 +1,93 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
+test("JSON backup restores AI preferences into a fresh browser and preserves an existing key", async ({ page, browser }) => {
+  const preferences = { baseUrl: "https://provider.example/v1", model: "backup-model", sendImages: false };
+  await page.goto("./settings");
+  await page.getByLabel("Provider base URL").fill(preferences.baseUrl);
+  await page.getByLabel("Model", { exact: true }).fill(preferences.model);
+  await page.getByLabel("API key").fill("existing-browser-key");
+  await page.getByRole("checkbox", { name: "Send images to the AI provider" }).uncheck();
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("AI settings saved.")).toBeVisible();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON backup" }).click();
+  const contents = await readFile((await (await downloaded).path())!, "utf8");
+  expect(JSON.parse(contents).aiPreferences).toEqual(preferences);
+  expect(contents).not.toContain("existing-browser-key");
+  expect(contents).not.toContain("hasKey");
+
+  const fresh = await browser.newContext();
+  try {
+    const destination = await fresh.newPage();
+    await destination.goto(page.url());
+    await destination.getByLabel("Choose a JSON backup").setInputFiles({
+      name: "backup.json", mimeType: "application/json", buffer: Buffer.from(contents),
+    });
+    await destination.getByRole("button", { name: "Restore backup", exact: true }).click();
+    await expect(destination.getByRole("status").filter({ hasText: "Backup restored" })).toBeVisible();
+    await expect(destination.getByLabel("Provider base URL")).toHaveValue(preferences.baseUrl);
+    await expect(destination.getByLabel("Model", { exact: true })).toHaveValue(preferences.model);
+    await expect(destination.getByRole("checkbox", { name: "Send images to the AI provider" })).not.toBeChecked();
+    await expect(destination.getByText("An API key is saved.", { exact: false })).toHaveCount(0);
+  } finally {
+    await fresh.close();
+  }
+
+  await page.getByLabel("Model", { exact: true }).fill("changed-model");
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("AI settings saved.")).toBeVisible();
+  await page.getByLabel("Choose a JSON backup").setInputFiles({
+    name: "backup.json", mimeType: "application/json", buffer: Buffer.from(contents),
+  });
+  await page.getByRole("button", { name: "Restore backup", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Backup restored" })).toBeVisible();
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue(preferences.model);
+  await expect(page.getByText("An API key is saved.", { exact: false })).toBeVisible();
+
+  await page.getByLabel("Model", { exact: true }).fill("keep-for-legacy-backup");
+  await page.getByRole("button", { name: "Save AI settings" }).click();
+  await expect(page.getByText("AI settings saved.")).toBeVisible();
+  const legacy = JSON.parse(contents);
+  delete legacy.aiPreferences;
+  await page.getByLabel("Choose a JSON backup").setInputFiles({
+    name: "old-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacy)),
+  });
+  await page.getByRole("button", { name: "Restore backup", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Backup restored" })).toBeVisible();
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("keep-for-legacy-backup");
+  await expect(page.getByText("An API key is saved.", { exact: false })).toBeVisible();
+});
+
+test("a failed AI preference storage write leaves the current library intact", async ({ page }) => {
+  await page.goto("./import");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Keep this library");
+  await page.getByLabel("Or paste CSV").fill("type,question,back\nflashcard,Keep this item,Keep this answer");
+  await page.getByRole("button", { name: "Preview import", exact: true }).click();
+  await page.getByRole("button", { name: "Import quiz" }).click();
+  await expect(page.getByRole("heading", { name: "Keep this library", exact: true, level: 1 })).toBeVisible();
+  await page.goto("./settings");
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key: string, value: string) {
+      if (key === "quoll.ai.settings") throw new Error("AI preference storage unavailable");
+      write.call(this, key, value);
+    };
+  });
+  await page.getByLabel("Choose a JSON backup").setInputFiles({
+    name: "replacement.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+      schemaVersion: 1, quizzes: [], cards: [], reviews: [],
+      settings: { timeZone: "UTC", newLimit: 20, reviewLimit: 200 },
+      aiPreferences: { baseUrl: "https://provider.example/v1", model: "restore-model", sendImages: false },
+    })),
+  });
+  await page.getByRole("button", { name: "Restore backup", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("AI preference storage unavailable");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Keep this library", exact: true })).toBeVisible();
+});
+
 test("browser AI previews generated rows, respects image opt-out, and keeps the key out of backups", async ({ page }) => {
   const calls: { authorization: string | null; content: unknown }[] = [];
   const accountRequests: string[] = [];

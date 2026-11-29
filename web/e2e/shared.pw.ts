@@ -21,12 +21,19 @@ async function browserBackup(page: Page) {
 }
 
 test("two browsers share quiz edits and keep independent study progress", async ({ browser, page, baseURL }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.storage, "persist", { value: async () => {
+      document.documentElement.dataset.quollPersistenceRequested = "true";
+      return true;
+    } });
+  });
   await page.goto("/import");
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Shared facts");
   await page.getByLabel("Or paste CSV").fill(await readFile(example, "utf8"));
   await page.getByRole("button", { name: "Preview import" }).click();
   await page.getByRole("button", { name: "Import quiz" }).click();
   await expect(page.getByRole("heading", { name: "Shared facts", level: 1 })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-quoll-persistence-requested", "true");
 
   const detail = page.url();
   const secondBrowser = await browser.newContext({ baseURL });
@@ -52,7 +59,7 @@ test("two browsers share quiz edits and keep independent study progress", async 
     await expect(page.getByRole("heading", { name: "Revised facts" })).toBeVisible();
     const next = await browserBackup(page);
     expect(next.reviews).toHaveLength(0);
-    expect(next.quizzes[0]?.title).toBe("Revised facts");
+    expect(next.quizzes).toContainEqual(expect.objectContaining({ title: "Revised facts" }));
   } finally {
     await secondBrowser.close();
   }

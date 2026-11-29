@@ -1,100 +1,81 @@
 # Quoll
 
-Quoll is a local-first, AI-assisted quiz and flashcard study app. It runs as a
-static PWA on GitHub Pages with browser storage, or as a self-hosted Go binary
-with a shared SQLite library and optional multi-user accounts.
+Quoll helps you study with quizzes and flashcards. Create your own questions,
+import a CSV, or optionally ask an AI provider to draft one. Study uses spaced
+repetition to decide what to review next; Test gives you a score and explains
+the answers.
 
-There is no live multiplayer, no real-time play, and no gamification. Quoll is a
-focused study tool: CSV import, AI-assisted authoring, FSRS spaced repetition,
-and simple graded tests.
+- Five item types: single choice, multiple choice, true/false, fill in the
+  blank, and flashcards.
+- Works offline in browser mode, with no account or AI subscription required.
+- Export quizzes as CSV and keep your library and progress in JSON backups.
+- Self-host on Linux for a shared library or private accounts across devices.
+- No analytics, advertising, or telemetry. [MIT licensed](LICENSE).
 
-> Release candidate. Public launch is tracked in the release checklist.
->
-> **Name:** Quoll is a working name and is not yet legally cleared.
+> **Release candidate:** stable self-hosted downloads are not yet announced.
+> Quoll is a working name; see the [release checklist](docs/RELEASING.md).
 
-## Planned features
+## Try it on your computer
 
-- Single-choice, multi-select, true/false, fill-in-the-blank, and flashcard
-  questions.
-- One wide CSV format with a downloadable example for AI-assisted authoring.
-- FSRS scheduling for every item; daily new/review limits.
-- Study mode with auto-graded objective items and self-graded flashcards.
-- Test mode over objective items, with score and per-item review.
-- Tags, search, and sort; per-quiz CSV export and full JSON backup.
-- GitHub Pages build with IndexedDB and offline PWA support.
-- Self-hosted Go + SQLite binary with Docker, Compose, and systemd.
-- Optional multi-user accounts with admin-created, private libraries.
-- Optional in-app AI using an OpenAI-compatible endpoint.
-- MIT licence.
-
-## Documentation
-
-| Document | Purpose |
-|---|---|
-| [Product & technical specification](docs/QUOLL-SPEC.md) | The complete design: architecture, schema, auth, deployment, testing, phases. |
-| [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | Build order, acceptance checks, and decisions to settle before each phase. |
-| [Glossary](GLOSSARY.md) | Canonical domain language. |
-| [Architecture decision records](docs/adr/) | Hard-to-reverse decisions and why they were made. |
-| [Example quiz CSV](shared/examples/quoll-example.csv) | The schema AI should imitate. |
-| [Self-hosting guide](docs/SELF-HOSTING.md) | Install with Docker Compose or systemd, manage accounts, upgrade, and restore. |
-| [Release guide](docs/RELEASING.md) | Build, verify, and publish release artifacts. |
-
-## Stack
-
-- **Web:** React + Vite + TypeScript, Tailwind CSS + Radix, `ts-fsrs`, Papa Parse,
-  Zod, IndexedDB.
-- **Server:** Go + SQLite, embedded SPA, Argon2id auth, AES-GCM AI credential
-  storage.
-- **Deploy:** GitHub Pages, Docker/GHCR, systemd install script, Caddy/Tailscale/
-  Cloudflare Tunnel docs.
-
-## Development
-
-Use Node.js 26.13.1 ([`.node-version`](.node-version)), pnpm 12.23.0
-([`web/package.json`](web/package.json)), and Go 1.27.4
-([`server/go.mod`](server/go.mod)). With Node installed, install pnpm with
-`npm install --global pnpm@12.23.0`.
-
-From the repository root, install the web dependencies and run the web checks.
+Install Git, Node.js 26.13.1, and pnpm 12.23.0. No Go, Docker, database setup,
+or AI key is needed for browser mode.
 
 ```sh
-cd web
-pnpm install --frozen-lockfile
-pnpm lint
-pnpm lint:docs
-pnpm typecheck
-pnpm test
+npm install --global pnpm@12.23.0
+git clone https://github.com/mikilimj/Quoll.git
+cd Quoll
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web dev
 ```
 
-Run `pnpm dev` from `web/` to start Quoll in local mode. `pnpm test`
-runs both build commands and checks their asset paths. Run `pnpm build`
-to build for `/` in `web/dist/`, or `pnpm build:pages` to build for `/Quoll/`
-in `web/dist-pages/`.
+Open the local address Vite prints, usually `http://localhost:5173`. Choose
+**Import CSV**, download the example, give it a title, and preview and import
+it. Open **Study** or **Test** to begin. You can also choose **New quiz** to
+write your own questions.
 
-From the repository root, run the Go checks and build the API-only binary.
-The Go tests include the example CSV's header and row widths.
+The development server is for trying and changing the app. For an installable
+offline build, run `pnpm --dir web build:pages`, then
+`pnpm --dir web exec vite preview --mode pages --outDir dist-pages` and open
+the printed address under `/Quoll/`.
 
-```sh
-cd server
-go vet ./...
-go test ./...
-go build -o bin/quoll ./cmd/quoll
-```
+Your browser-mode data stays in that browser profile and web address. Clearing
+site data removes it. Download a JSON backup from **Settings** before changing
+devices, browsers, addresses, or installations.
 
-Build the self-hosted app with embedded web assets and run the browser suites
-from the repository root.
+## Use and host Quoll
 
-```sh
-pnpm --dir web exec playwright install chromium
-pnpm --dir web test:e2e
-pnpm --dir web exec vite build --outDir ../server/internal/server/dist --emptyOutDir
-(cd server && CGO_ENABLED=0 go build -tags webassets -o bin/quoll ./cmd/quoll)
-QUOLL_E2E_SERVER=1 pnpm --dir web test:e2e
-```
+| I want to… | Start here |
+| --- | --- |
+| Learn Study, Test, CSV import, AI, and backups | [User guide](docs/USER-GUIDE.md) |
+| Try a ready-made quiz | [Example CSV](shared/examples/quoll-example.csv) |
+| Ask an external chatbot to write a CSV | [CSV instructions](shared/examples/quoll-csv-prompt.txt) |
+| Run a shared or account-based installation | [Self-hosting guide](docs/SELF-HOSTING.md) |
+| Build or change the app | [Contributing guide](CONTRIBUTING.md) |
+| Report a bug or suggest an improvement | [GitHub issues](https://github.com/mikilimj/Quoll/issues) |
+| Report a security problem privately | [Security policy](SECURITY.md) |
 
-[CI](.github/workflows/ci.yml) runs the web, server, browser, and packaging
-checks.
+AI is optional. Browser mode connects directly to your chosen provider, which
+may charge for use and must allow browser requests. Account mode uses the
+self-hosted proxy. Prompts, source text, and images you attach go to that
+provider. External item images also contact their original websites.
 
-## Licence
+## For contributors
 
-[MIT](LICENSE)
+The web app uses React, TypeScript, Vite, IndexedDB, Zod, Papa Parse, and
+`ts-fsrs`. The self-hosted app uses Go and SQLite and embeds the web build in
+one binary. The [contributing guide](CONTRIBUTING.md) covers setup, the three
+storage modes, where to change code, tests, and pull requests.
+
+| Project document | Purpose |
+| --- | --- |
+| [Specification](docs/QUOLL-SPEC.md) | Product behavior, formats, authentication, and limits |
+| [Implementation plan](docs/IMPLEMENTATION-PLAN.md) | Build phases and acceptance checks |
+| [Glossary](GLOSSARY.md) | Shared names for domain concepts |
+| [Architecture decisions](docs/adr/) | Decisions and their tradeoffs |
+| [Quiz JSON schema](shared/schema/quiz-v1.schema.json) | Portable quiz format |
+| [Release guide](docs/RELEASING.md) | Packaging, publication, and outstanding release checks |
+| [Branch review](docs/REVIEW-2026-11-29.md) | Fixed findings, regression evidence, and verification limits |
+
+[CI](.github/workflows/ci.yml) checks the web, Go server, browser flows, and
+Linux packaging. See [CONTRIBUTING.md](CONTRIBUTING.md#checks-before-a-pull-request)
+for the commands to run locally.

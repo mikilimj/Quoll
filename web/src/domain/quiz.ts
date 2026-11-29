@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { en } from "../app/en";
 
 export const maxQuizItems = 5_000;
 export const maxQuizTags = 20;
@@ -17,11 +18,11 @@ export function newUuid(): string {
 }
 
 function textWithin(maxLength: number, required = true) {
-  const text = required ? z.string().regex(/\S/, "Enter a non-blank value") : z.string();
+  const text = required ? z.string().regex(/\S/, en.validation.nonblank) : z.string();
   // JSON Schema and the Go validator measure characters as Unicode code points.
   return text.refine(
     (value) => value.length <= maxLength || (value.length <= maxLength * 2 && [...value].length <= maxLength),
-    `Use at most ${maxLength} characters`,
+    en.validation.maxCharacters(maxLength),
   ).meta({ minLength: required ? 1 : 0, maxLength });
 }
 
@@ -33,8 +34,8 @@ const baseItemSchema = z.strictObject({
   question: textWithin(2_000),
   explanation: textWithin(2_000, false).optional(),
   imageUrl: z.url()
-    .regex(/^[Hh][Tt][Tt][Pp][Ss]:\/\/[^/?#\\\s]+[^\\\s]*$/, "Use an absolute HTTPS image URL")
-    .refine((value) => [...value].length <= 2_048, "Use at most 2048 characters")
+    .regex(/^[Hh][Tt][Tt][Pp][Ss]:\/\/[^/?#\\\s]+[^\\\s]*$/, en.validation.imageUrl)
+    .refine((value) => [...value].length <= 2_048, en.validation.maxCharacters(2_048))
     .meta({ maxLength: 2_048 })
     .optional(),
 });
@@ -43,7 +44,7 @@ const optionSchema = z.strictObject({ id: optionIdSchema, text: textWithin(500) 
 const optionsSchema = z.array(optionSchema).min(2).max(optionIds.length).superRefine((options, ctx) => {
   options.forEach(({ id }, index) => {
     if (id !== optionIds[index]) {
-      ctx.addIssue({ code: "custom", path: [index, "id"], message: "Assign option IDs in display order starting at A" });
+      ctx.addIssue({ code: "custom", path: [index, "id"], message: en.validation.optionOrder });
     }
   });
 }).meta({ description: "Option IDs are contiguous from A in display order." });
@@ -51,7 +52,7 @@ const optionsSchema = z.array(optionSchema).min(2).max(optionIds.length).superRe
 function validateCorrectOptions({ options, correct }: { options: Option[]; correct: OptionId[] }, ctx: z.RefinementCtx) {
   const ids = new Set(options.map(({ id }) => id));
   if (correct.some((id) => !ids.has(id))) {
-    ctx.addIssue({ code: "custom", path: ["correct"], message: "Correct answers must refer to existing options" });
+    ctx.addIssue({ code: "custom", path: ["correct"], message: en.validation.existingOptions });
   }
 }
 
@@ -65,14 +66,14 @@ const multiItemSchema = baseItemSchema.extend({
   type: z.literal("multi"),
   options: optionsSchema,
   correct: z.array(optionIdSchema).min(2).max(optionIds.length)
-    .refine((correct) => new Set(correct).size === correct.length, "List each correct option once")
+    .refine((correct) => new Set(correct).size === correct.length, en.validation.uniqueOptions)
     .meta({ uniqueItems: true, description: "The IDs of existing options." }),
 }).superRefine(validateCorrectOptions);
 
-const trueFalseItemSchema = baseItemSchema.extend({ type: z.literal("truefalse"), answer: z.boolean("Use true or false") });
+const trueFalseItemSchema = baseItemSchema.extend({ type: z.literal("truefalse"), answer: z.boolean(en.validation.boolean) });
 const fillItemSchema = baseItemSchema.extend({
   type: z.literal("fill"),
-  accepted: z.array(z.string().regex(/\S/, "Enter a non-blank accepted answer")).min(1),
+  accepted: z.array(z.string().regex(/\S/, en.validation.acceptedAnswer)).min(1),
   match: z.enum(["exact", "loose"]),
 });
 const flashcardItemSchema = baseItemSchema.extend({ type: z.literal("flashcard"), back: textWithin(2_000) });
@@ -91,7 +92,7 @@ export const quizSchema = z.strictObject({
   title: quizTitleSchema,
   description: textWithin(2_000, false).optional(),
   tags: z.array(quizTagSchema).max(maxQuizTags)
-    .refine((tags) => new Set(tags).size === tags.length, "List each tag once")
+    .refine((tags) => new Set(tags).size === tags.length, en.validation.uniqueTags)
     .meta({ uniqueItems: true }),
   items: z.array(itemSchema).min(1).max(maxQuizItems)
     .meta({ description: "Item UUIDs are unique within the quiz regardless of case." }),
@@ -102,7 +103,7 @@ export const quizSchema = z.strictObject({
   items.forEach(({ id }, index) => {
     const key = id.toLowerCase();
     if (itemIds.has(key)) {
-      ctx.addIssue({ code: "custom", path: ["items", index, "id"], message: "Use a unique ID for each item" });
+      ctx.addIssue({ code: "custom", path: ["items", index, "id"], message: en.validation.uniqueItems });
     }
     itemIds.add(key);
   });

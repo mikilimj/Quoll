@@ -2,8 +2,8 @@
 
 CI builds the static site and tests Linux packages and containers natively on
 amd64 and arm64. Run the following on either Linux architecture using the
-[pinned toolchains](../README.md#development), Docker, Compose, `curl`, `jq`,
-and `systemd-analyze`.
+[pinned toolchains](../CONTRIBUTING.md#set-up-a-checkout), Docker, Compose,
+`curl`, `jq`, and `systemd-analyze`.
 
 ```sh
 pnpm --dir web install --frozen-lockfile
@@ -57,7 +57,7 @@ before deploying.
 ## Performance
 
 Build the Pages and root web artifacts and the embedded binary using the
-[development commands](../README.md#development). Run
+[development commands][source-build]. Run
 `node scripts/benchmark.mjs` from the repository root. The script measures
 initial JavaScript gzip size, five cold starts against fresh SQLite directories,
 and p95 for 100 serial quiz-list requests following five warm-ups. It seeds
@@ -73,3 +73,4 @@ gzip for Pages and 147 kB for self-hosting.
 | Private accounts | 2.3 ms | 67.0 ms |
 
 [ghcr-visibility]: https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility
+[source-build]: ../CONTRIBUTING.md#run-the-self-hosted-app-from-source
