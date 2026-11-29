@@ -498,20 +498,29 @@ Behaviour:
   `Again / Hard / Good / Easy`.
 - The card and a review-log entry are saved immediately.
 - When nothing is due: show a calm "all caught up" state with the next due time
-  and an optional "study ahead" action that does not count toward limits.
+  and an optional "study ahead" action for cards with a future due time.
+  Study ahead updates the card and records the review without using either
+  daily limit.
 - Daily limits are per user and default to 20 new / 200 reviews; both are
-  configurable in Settings and can be disabled.
+  configurable in Settings and can be disabled. The limits apply independently
+  across the whole library. An item’s first review uses the new-card limit.
+  Later reviews use the review limit. Both limits include reviews made in Test.
 
 ### 13.2 Test mode
 
 - Includes only objective items: `single`, `multi`, `truefalse`, `fill`.
-- No timer, no points, no streaks. Score is correct / total.
+- No timer, no points, no streaks. Score is correct / total objective items,
+  including unanswered items in the total.
 - Answers can be changed before submission; no feedback during the test.
 - On submit:
   - Show score and a per-item review with the user's answer, correct answer,
     and explanation.
-  - Update FSRS for each answered item (`correct → Good`, `wrong → Again`).
-  - Persist the review log; test attempt history is deferred.
+  - Update FSRS for each answered item (`correct → Good`, `wrong → Again`) at
+    one submission timestamp. Unanswered items produce no reviews.
+  - Save the cards and their review entries in one operation. Retrying the same
+    submission reuses the original review operation IDs. A concurrent change
+    to an item’s answer or card requires starting a fresh submission.
+  - Test attempt history is deferred.
 - Abandoned tests do not affect FSRS.
 - Flashcards are excluded; a quiz containing only flashcards has no Test mode.
 
@@ -522,9 +531,8 @@ Behaviour:
 - Timestamps are stored in UTC; daily limits are calculated in the user's local
   timezone (IANA timezone stored per user/device).
 - Card state and review log shapes are in [Appendix D](#appendix-d--fsrs-state-and-rating-mapping).
-- Test updates are applied at submission time, not answer time.
-- Editing an item keeps its card; changing its type or answer shape resets that
-  card.
+- Editing an item keeps its card. A type or correct-answer change resets the
+  card and preserves its review log. Deleting an item clears both.
 
 ## 14. Accounts and authentication
 
@@ -1278,6 +1286,7 @@ type CardState = {
   scheduled_days: number;
   reps: number;
   lapses: number;
+  learning_steps?: number;
   state: "New" | "Learning" | "Review" | "Relearning";
   last_review?: string;   // ISO 8601 UTC
 };
@@ -1288,9 +1297,11 @@ Review log:
 ```ts
 type ReviewEntry = {
   id?: number;
+  operationId: string;   // UUID v4, stable across retries
   quizId: string;
   itemId: string;
   rating: 1 | 2 | 3 | 4;  // Again, Hard, Good, Easy
+  source: "study" | "test" | "studyAhead";
   reviewedAt: string;
   elapsedMs: number;
   stateBefore: CardState["state"];
@@ -1298,6 +1309,26 @@ type ReviewEntry = {
   dueBefore?: string;
   dueAfter?: string;
   scheduledDays?: number;
+};
+```
+
+The adapter applies the card and review together. It uses the prior review
+timestamp to detect concurrent writes and the operation ID to recognise retries.
+The stored answer signature lets a browser recognise shared-library edits that
+invalidate its card.
+
+```ts
+type StoredCard = {
+  quizId: string;
+  itemId: string;
+  answerSignature: string;
+  card: CardState;
+};
+
+type ReviewOperation = {
+  card: StoredCard;
+  review: ReviewEntry;
+  expectedLastReviewAt: string | null;
 };
 ```
 
@@ -1311,8 +1342,8 @@ Mapping:
 | Test correct | Good (3) at submission |
 | Test wrong | Again (1) at submission |
 
-Daily limits count new cards introduced and reviews completed per local day.
-Review log entries are the source of truth for both counts.
+Review log entries are the source of truth for both daily limits. The current
+local day is determined in the configured IANA time zone.
 
 ---
 
