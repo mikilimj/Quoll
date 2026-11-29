@@ -2,10 +2,10 @@
 const base = self.registration.scope;
 const cacheName = __QUOLL_CACHE_NAME__; // eslint-disable-line no-undef
 const files = __QUOLL_FILES__; // eslint-disable-line no-undef
-const shell = new URL("index.html", base).href;
+const shell = base;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => new URL(file, base)))));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(files.map((file) => file === "index.html" ? shell : new URL(file, base)))));
 });
 
 self.addEventListener("activate", (event) => {
@@ -27,7 +27,7 @@ self.addEventListener("fetch", (event) => {
   const path = new URL(request.url).pathname.slice(new URL(base).pathname.length);
   if (path === "api" || path.startsWith("api/")) return;
   if (request.mode === "navigate") {
-    event.respondWith(caches.open(cacheName).then(async (cache) => (await cache.match(shell)) || fetch(request)));
+    event.respondWith(caches.open(cacheName).then(async (cache) => (await cache.match(shell, { ignoreVary: true })) || fetch(request)));
   } else if (path.startsWith("assets/") || files.includes(path)) {
     event.respondWith(caches.open(cacheName).then(async (cache) => {
       // Only public build assets use this cache. Their contents do not vary by request header.

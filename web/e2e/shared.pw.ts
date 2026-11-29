@@ -1,0 +1,62 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+
+const example = new URL("../../shared/examples/quoll-example.csv", import.meta.url);
+
+async function browserBackup(page: Page) {
+  await page.getByRole("link", { name: "Settings" }).click();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON backup" }).click();
+  const path = await (await downloaded).path();
+  return JSON.parse(await readFile(path!, "utf8")) as { reviews: unknown[]; quizzes: { title: string }[] };
+}
+
+test("two browsers share quiz edits and keep independent study progress", async ({ browser, page, baseURL }) => {
+  await page.goto("/import");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Shared facts");
+  await page.getByLabel("Or paste CSV").fill(await readFile(example, "utf8"));
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: "Import quiz" }).click();
+  await expect(page.getByRole("heading", { name: "Shared facts", level: 1 })).toBeVisible();
+
+  const detail = page.url();
+  const secondBrowser = await browser.newContext({ baseURL });
+  try {
+    const second = await secondBrowser.newPage();
+    await second.goto(detail);
+    await expect(second.getByRole("heading", { name: "Shared facts" })).toBeVisible();
+    await page.getByRole("link", { name: "Study", exact: true }).click();
+    await page.getByRole("radio", { name: "Mars" }).check();
+    await page.getByRole("button", { name: "Check answer" }).click();
+    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    expect((await browserBackup(page)).reviews).toHaveLength(1);
+    expect((await browserBackup(second)).reviews).toHaveLength(0);
+
+    await second.goto(detail);
+    await second.getByRole("link", { name: "Edit quiz" }).click();
+    await second.getByRole("textbox", { name: "Title", exact: true }).fill("Revised facts");
+    await second.getByRole("region", { name: "Item 1", exact: true }).getByRole("button", { name: "Remove", exact: true }).click();
+    await second.getByRole("button", { name: "Save quiz" }).click();
+    await expect(second.getByRole("heading", { name: "Revised facts" })).toBeVisible();
+
+    await page.goto(detail);
+    await expect(page.getByRole("heading", { name: "Revised facts" })).toBeVisible();
+    const next = await browserBackup(page);
+    expect(next.reviews).toHaveLength(0);
+    expect(next.quizzes[0]?.title).toBe("Revised facts");
+  } finally {
+    await secondBrowser.close();
+  }
+});
+
+test("the cached self-hosted shell explains when the API is unreachable", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBeTruthy();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("The Quoll server is unreachable");
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+});

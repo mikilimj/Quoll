@@ -69,7 +69,8 @@ export function Shell({ children, navigation }: { children: ReactNode; navigatio
 
 function QuizRoute({ data, render }: { data: DataRepository; render: (record: QuizRecord) => ReactNode }) {
   const { id } = useParams();
-  return id ? <QuizLoader key={id} id={id} data={data} render={render} /> : <NotFound />;
+  const { pathname } = useLocation();
+  return id ? <QuizLoader key={pathname} id={id} data={data} render={render} /> : <NotFound />;
 }
 
 function QuizLoader({ id, data, render }: { id: string; data: DataRepository; render: (record: QuizRecord) => ReactNode }) {

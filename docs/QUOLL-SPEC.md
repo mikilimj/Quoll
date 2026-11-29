@@ -830,6 +830,14 @@ Base path: `/api`. JSON in/out. Errors:
 | `PUT` | `/api/ai/settings` | Update base URL/model/key/send-images. |
 | `POST` | `/api/ai/generate` | Proxy a provider request; returns CSV text. |
 | `GET` | `/api/backup` | Full JSON backup for the current user. |
+| `PUT` | `/api/backup` | Replace the active library and applicable server-side progress. |
+
+Quiz detail and backup responses include an `ETag`. The editor and restore flow
+use `If-Match` to avoid overwriting a newer revision. With `AUTH=off`, the
+backup endpoint reads and replaces only the shared library. Quoll merges it
+with the active browser’s progress on download. On restore, if the browser
+cannot save progress, Quoll attempts to restore the previous library using the
+new revision. A concurrent change stops the rollback and is reported.
 
 ### 16.3 Admin endpoints (`AUTH=on` only)
 
