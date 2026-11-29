@@ -190,7 +190,7 @@ before it becomes part of a stored format or endpoint.
 
 | Before | Decision | Proposed direction |
 | --- | --- | --- |
-| Phase 1 | CSV multi-select delimiter and row IDs | Use the quoted comma list `"A,C"` from §11.2 and align the example and prompt. Decide how arbitrary CSV row IDs and ID-preserving export map to canonical UUIDs. Add an ID round-trip fixture before publishing the importer. |
+| Phase 1 | CSV multi-select delimiter and row IDs | Use the quoted comma list `"A,C"`. Preserve supplied UUID v4 item IDs. Remap blank or arbitrary IDs to new UUIDs and reject duplicate source IDs. The example round-trip verifies ID preservation. |
 | Phase 2 | Test scoring, daily limits and retries | Specify how unanswered items affect the score, how Test reviews and study-ahead count toward subsequent queues, and how limit exhaustion interacts with new cards. Keep review logging for each answered item. Test double submission, midnight, and an item edited while a session is open. |
 | Phase 2, then 3–4 | Backup restore and shared edits | Define replace/merge and collision behavior with a confirmation preview. Add the missing server restore contract for the active library. Decide how to recover from a failed auth-off restore across SQLite and IndexedDB, and how to reconcile browser-local cards with shared edits and deletions. Scope auth-on settings by account. |
 | Phase 6 | Private provider endpoints | §12.3 describes an allowlist exception for private destinations. §21 and ADR 0005 say to deny them. Keep the auth-on proxy’s private-destination denial until the policy is resolved. Test against the agreed rule and document provider support by mode. |
