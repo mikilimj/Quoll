@@ -65,7 +65,7 @@ export const en = {
   csvHelp: "Generate a CSV with an external AI assistant or prepare your own file.",
   example: "Download example CSV",
   schema: "Download quiz schema",
-  instructions: "Download CSV instructions",
+  instructions: "Download AI CSV guide",
   tooLarge: "Choose a CSV file smaller than 10 MB.",
   badEncoding: "Save the CSV as UTF-8 and try again.",
   row: "Row",

@@ -45,8 +45,8 @@ submission does not change study progress.
 
 ## Import and export CSV
 
-Download the example and **CSV instructions** from the import screen for the
-current column names and rules. Save files as UTF-8 CSV, up to 10 MB and 5,000
+Download the **AI CSV guide** from the import screen for the current column
+names, rules, and examples. Save files as UTF-8 CSV, up to 10 MB and 5,000
 items. A spreadsheet can export CSV; an external chatbot can produce it too.
 
 Each row describes one item. Quote values containing commas or line breaks.
@@ -62,9 +62,9 @@ lossless transfer.
 
 ## Optional AI
 
-The external workflow works without configuring Quoll: download **CSV
-instructions** and the example, give them and your source material to a
-chatbot, then paste or import its CSV. Always check the preview and answers.
+The external workflow works without configuring Quoll: download the **AI CSV
+guide**, add your source material and requirements, and give it to a chatbot.
+Then paste or import its CSV. Always check the preview and answers.
 
 For in-app generation, configure the **Provider base URL**, **Model**, and
 **API key** in Settings. Your provider may charge for generation. In browser

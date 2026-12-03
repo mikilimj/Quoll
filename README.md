@@ -18,6 +18,8 @@ Use **New quiz** to write your own material. A quiz can combine flashcards
 with single-choice, multiple-choice, true/false, and fill-in-the-blank
 questions. You can also import questions from a spreadsheet or use an AI
 provider to draft a CSV. [CSV import and export][csv] · [Optional AI][ai].
+For an external chatbot, download the
+[AI CSV guide](shared/examples/quoll-csv-prompt.txt).
 
 ## Use Quoll in your browser or on your own server
 

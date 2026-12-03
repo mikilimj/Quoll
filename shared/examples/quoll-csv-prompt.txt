@@ -18,6 +18,14 @@ id,type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct,b
 - Enclose any field containing a comma, line break, or double quote in double
   quotes. Double any embedded double quote.
 
+Example CSV (one row per item type; create new questions from the source):
+id,type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct,back,explanation,image_url,tags,match
+,single,Which planet is known as the Red Planet?,Mars,Venus,Jupiter,Mercury,,,A,,Mars is the fourth planet.,https://example.com/mars.jpg,space|astronomy,
+,multi,Which of these are prime numbers?,2,4,5,9,,,"A,C",,2 and 5 are prime.,,math,
+,truefalse,The Pacific Ocean is the largest ocean on Earth.,,,,,,,true,,True by area.,,geography,
+,fill,The capital of Poland is __.,,,,,,,Warszawa|Warsaw,,Also accepted in English.,,geography|capitals,exact
+,flashcard,What is the capital of France?,,,,,,,,Paris,,,geography,
+
 Source material and instructions:
 <paste notes here>
 

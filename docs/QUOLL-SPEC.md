@@ -454,11 +454,10 @@ all-or-nothing import.
 
 ### 12.1 External AI (always available)
 
-- The app offers a downloadable example CSV
-  ([`shared/examples/quoll-example.csv`](../shared/examples/quoll-example.csv))
-  and the schema section above.
-- The user writes their own prompt, attaches source material and pictures, and
-  asks the AI to return only CSV.
+- The app offers a downloadable [AI CSV guide](../shared/examples/quoll-csv-prompt.txt)
+  containing instructions and an example for each item type.
+- The user adds their source material and requirements and gives the guide to
+  the AI.
 - The user pastes/uploads the output into Quoll's import preview.
 - This path works without a Quoll account, API key, or server.
 
@@ -1286,9 +1285,9 @@ item type and preserves their UUIDs on reimport. The multi-select row uses
 
 ## Appendix B — Example AI prompt
 
-The [example AI prompt](../shared/examples/quoll-csv-prompt.txt) provides the
-header and rules for every item type. Edit the source material, number of items,
-difficulty, and topics before sending it to a provider.
+The [AI CSV guide](../shared/examples/quoll-csv-prompt.txt) provides the
+header, rules, and examples for every item type. Edit the source material,
+number of items, difficulty, and topics before sending it to a provider.
 
 ## Appendix C — Environment variables
 
