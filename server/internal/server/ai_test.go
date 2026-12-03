@@ -255,6 +255,8 @@ func TestAIProxyEnforcesTransferLimitsAndTimeout(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	h := s.Handler(nil)
 	admin := aiLogin(t, h, "Admin", aiAdminPassword)
+	releaseResponse := make(chan struct{})
+	defer close(releaseResponse)
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
 			t.Errorf("consume provider request body: %v", err)
@@ -262,10 +264,8 @@ func TestAIProxyEnforcesTransferLimitsAndTimeout(t *testing.T) {
 		if r.URL.Path == "/timeout/chat/completions" {
 			w.WriteHeader(http.StatusOK)
 			w.(http.Flusher).Flush()
-			select {
-			case <-r.Context().Done():
-			case <-time.After(3 * time.Second):
-			}
+			// Keep the body open until the proxy has reported its timeout.
+			<-releaseResponse
 			return
 		}
 		_, _ = io.WriteString(w, strings.Repeat("x", 2<<20+1))
