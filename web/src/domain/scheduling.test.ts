@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { countDailyReviews, getStudyQueue, progressInvalidations, reviewCard } from "./scheduling";
+import { countDailyReviews, getStudyQueue, progressInvalidations, recentStudyItems, reviewCard } from "./scheduling";
 import type { ReviewEntry } from "./scheduling";
 import type { Item, Quiz } from "./quiz";
 
@@ -173,6 +173,15 @@ function firstReview(item: Item, at: string) {
   }, new Date(at));
 }
 
+test("reopening Study restores the three most recently reviewed items in this quiz within ten minutes", () => {
+  const cards = ["57", "56", "59", "58"].map((minute) =>
+    firstReview({ ...flashcard, id: minute }, `2026-11-29T09:${minute}:00.000Z`).card);
+  const otherQuiz = { ...firstReview(flashcard, "2026-11-29T10:00:00.000Z").card, quizId: "other" };
+
+  expect(recentStudyItems("quiz", [...cards, otherQuiz], reviewedAt)).toEqual(["59", "58", "57"]);
+  expect(recentStudyItems("quiz", cards, new Date("2026-11-29T10:08:00Z"))).toEqual(["59"]);
+});
+
 test("the Study queue limits due and new items independently across the library", () => {
   const earlier = { ...flashcard, id: "earlier" };
   const later = { ...flashcard, id: "later" };
@@ -194,8 +203,35 @@ test("the Study queue limits due and new items independently across the library"
   expect(unlimited.due).toEqual([earlier, later]);
   expect(unlimited.newItems).toEqual([newItem]);
 
+  const oneSlotLeft = getStudyQueue(quiz, cards, reviews, { timeZone, newLimit: 1, reviewLimit: 2 },
+    reviewedAt, [earlier.id]);
+  expect(oneSlotLeft.due).toEqual([later]);
+
   const caughtUp = getStudyQueue(quiz, cards, reviews, { timeZone, newLimit: 0, reviewLimit: 1 }, reviewedAt);
   expect(caughtUp).toEqual({ due: [], newItems: [], studyAhead: [future], nextDueAt: "2026-11-29T10:01:00.000Z" });
+});
+
+test("an explicit retry needs a due card, a review slot and no other available items", () => {
+  const newItem = { ...flashcard, id: "new" };
+  const quiz = makeQuiz([flashcard, newItem]);
+  const cards = [firstReview(flashcard, "2026-11-29T09:50:00.000Z").card];
+  const recent = [flashcard.id];
+  const settings = { timeZone: "UTC", newLimit: 0, reviewLimit: 1 };
+
+  const queue = getStudyQueue(quiz, cards, [], settings, reviewedAt, recent);
+  expect(queue).toMatchObject({ due: [], newItems: [], retryDue: flashcard, studyAhead: [] });
+
+  const withNew = getStudyQueue(quiz, cards, [], { ...settings, newLimit: 1 }, reviewedAt, recent);
+  expect(withNew.newItems).toEqual([newItem]);
+  expect(withNew.retryDue).toBeUndefined();
+
+  const full = getStudyQueue(quiz, cards, [log(reviewedAt.toISOString())], settings, reviewedAt, recent);
+  expect(full.due).toEqual([]);
+  expect(full.retryDue).toBeUndefined();
+
+  const early = getStudyQueue(quiz, cards, [], settings, new Date("2026-11-29T09:59:00Z"), recent);
+  expect(early.retryDue).toBeUndefined();
+  expect(early.studyAhead).toEqual([flashcard]);
 });
 
 test("progress survives cosmetic edits and option reordering, while answer changes reset cards", () => {

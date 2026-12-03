@@ -6,7 +6,8 @@ import { ErrorText, QuizBack, ReadingError } from "../app/parts";
 import { gradeObjective, gradeTest, type ObjectiveAnswer, type ObjectiveItem } from "../domain/grading";
 import { newUuid, type Item } from "../domain/quiz";
 import {
-  answerSignature, getStudyQueue, reviewCard, type Rating, type ReviewOperation, type ReviewSource,
+  answerSignature, getStudyQueue, recentStudyItems, reviewCard, STUDY_REPEAT_GAP,
+  type Rating, type ReviewOperation, type ReviewSource,
 } from "../domain/scheduling";
 import type { DataRepository, Progress, QuizRecord } from "../lib/repository";
 
@@ -89,33 +90,53 @@ export function Study(screen: Screen) {
   </section>;
 }
 
+function shuffledItems(items: Item[]) {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+  }
+  return shuffled;
+}
+
 function StudySession({ record, data, initial }: Screen & { initial: Progress }) {
   const [progress, setProgress] = useState(initial);
-  const [ahead, setAhead] = useState(false);
+  const [studyQuiz] = useState(() => ({ ...record.quiz, items: shuffledItems(record.quiz.items) }));
+  const [recent, setRecent] = useState(() => recentStudyItems(record.quiz.id, initial.cards, new Date()));
+  const [mode, setMode] = useState<"study" | "ahead" | "retry">("study");
   const [visited, setVisited] = useState<string[]>([]);
-  const queue = getStudyQueue(record.quiz, progress.cards, progress.reviews, progress.settings, new Date());
-  const item = ahead ? queue.studyAhead.find((item) => !visited.includes(item.id)) : queue.due[0] ?? queue.newItems[0];
+  const queue = getStudyQueue(studyQuiz, progress.cards, progress.reviews, progress.settings, new Date(), recent);
+  const aheadItem = mode === "ahead" ? queue.studyAhead.find((item) => !visited.includes(item.id)) : undefined;
+  const item = queue.due[0] ?? queue.newItems[0] ?? (mode === "retry" ? queue.retryDue : undefined) ?? aheadItem;
 
   if (!item) return <div className="surface stack empty">
     <img src={`${import.meta.env.BASE_URL}mascot.webp`} alt="" width="80" height="80" />
-    <h2>{en.caughtUp}</h2><p>{en.noDue}</p>
+    <h2>{queue.retryDue ? en.recentItemsDue : en.caughtUp}</h2>
+    {queue.retryDue
+      ? <div><button type="button" className="button" onClick={() => setMode("retry")}>{en.studyRetry}</button></div>
+      : <p>{en.noDue}</p>}
     {queue.nextDueAt && <p className="muted">{en.nextDue} <time dateTime={queue.nextDueAt}>
       {new Intl.DateTimeFormat("en", {
         dateStyle: "medium", timeStyle: "short", timeZone: progress.settings.timeZone,
       }).format(new Date(queue.nextDueAt))}
     </time></p>}
-    {!ahead && queue.studyAhead.length > 0 && <div><button type="button" className="button" onClick={() => setAhead(true)}>
+    {!queue.retryDue && mode !== "ahead" && queue.studyAhead.length > 0 && <div><button type="button" className="button" onClick={() => {
+      setVisited([]);
+      setMode("ahead");
+    }}>
       {en.ahead}</button></div>}
   </div>;
 
   const lastReview = progress.cards.find((card) => card.quizId === record.quiz.id && card.itemId === item.id)?.card.last_review;
   return <StudyItem key={[item.id, lastReview].join(":")} item={item}
     prepare={(rating, operationId, started) =>
-      operation(record, progress, item, rating, ahead ? "studyAhead" : "study", operationId, started)}
+      operation(record, progress, item, rating, aheadItem ? "studyAhead" : "study", operationId, started)}
     save={(review) => data.applyReviews(record, [review])}
     next={async () => {
       setProgress(await data.progress());
-      if (ahead) setVisited((current) => [...current, item.id]);
+      setRecent((current) => [item.id, ...current.filter((id) => id !== item.id)].slice(0, STUDY_REPEAT_GAP));
+      if (aheadItem) setVisited((current) => [...current, item.id]);
+      else setMode("study");
     }} />;
 }
 
