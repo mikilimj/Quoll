@@ -109,13 +109,41 @@ test("a short quiz offers an explicit due retry after studying ahead", async ({ 
   await page.clock.fastForward("02:00");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Only question" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Retry a due question" }).click();
+  await page.getByRole("button", { name: "Retry a due item" }).click();
   await expect(page.getByRole("heading", { name: "Only question" })).toBeVisible();
   await answerTrueFalse(page, "True");
   await expect(page.getByText("Correct", { exact: true })).toBeVisible();
   expect(JSON.parse((await backup(page)).toString()).reviews).toMatchObject([
     { source: "study" }, { source: "studyAhead" }, { source: "study" },
   ]);
+});
+
+test("an active Study ahead pass continues while a recent question waits for a retry", async ({ page }) => {
+  await page.clock.install();
+  await importQuiz(page, trueFalseQuiz("A", "B"));
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  const prompt = page.getByRole("article").getByRole("heading", { level: 2 });
+  const next = page.getByRole("button", { name: "Continue" });
+  for (const question of ["A", "B"]) {
+    await expect(prompt).toHaveText(question);
+    await answerTrueFalse(page, "True");
+    await next.click();
+    await page.clock.fastForward(1000);
+  }
+
+  await page.getByRole("button", { name: "Study ahead" }).click();
+  await expect(prompt).toHaveText("A");
+  await answerTrueFalse(page, "False");
+  await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
+  await page.clock.fastForward("02:00");
+  await next.click();
+  await expect(prompt).toHaveText("B");
+  await answerTrueFalse(page, "True");
+  await next.click();
+
+  await expect(page.getByRole("button", { name: "Retry a due item" })).toBeVisible();
+  await expect(page.getByText("Next scheduled review")).toBeVisible();
 });
 
 test("invalid rows block writes and the shipped five-type quiz imports", async ({ page }) => {

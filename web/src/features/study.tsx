@@ -111,16 +111,16 @@ function StudySession({ record, data, initial }: Screen & { initial: Progress })
 
   if (!item) return <div className="surface stack empty">
     <img src={`${import.meta.env.BASE_URL}mascot.webp`} alt="" width="80" height="80" />
-    <h2>{queue.retryDue ? en.recentQuestionsDue : en.caughtUp}</h2>
+    <h2>{queue.retryDue ? en.recentItemsDue : en.caughtUp}</h2>
     {queue.retryDue
       ? <div><button type="button" className="button" onClick={() => setMode("retry")}>{en.studyRetry}</button></div>
       : <p>{en.noDue}</p>}
-    {!queue.retryDue && queue.nextDueAt && <p className="muted">{en.nextDue} <time dateTime={queue.nextDueAt}>
+    {queue.nextDueAt && <p className="muted">{en.nextDue} <time dateTime={queue.nextDueAt}>
       {new Intl.DateTimeFormat("en", {
         dateStyle: "medium", timeStyle: "short", timeZone: progress.settings.timeZone,
       }).format(new Date(queue.nextDueAt))}
     </time></p>}
-    {mode !== "ahead" && queue.studyAhead.length > 0 && <div><button type="button" className="button" onClick={() => {
+    {!queue.retryDue && mode !== "ahead" && queue.studyAhead.length > 0 && <div><button type="button" className="button" onClick={() => {
       setVisited([]);
       setMode("ahead");
     }}>

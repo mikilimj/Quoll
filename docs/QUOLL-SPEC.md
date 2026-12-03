@@ -510,8 +510,10 @@ Behaviour:
   last review. Opening Study seeds this rule with up to three of the quiz's
   most recently reviewed items whose last review was less than ten minutes ago.
 - If all remaining due items are waiting for that gap and no more new items
-  are available, **Retry a due question** offers the oldest due item for an
-  explicit review within the daily review limit.
+  are available, **Retry a due item** offers the oldest due item for an
+  explicit review within the daily review limit. Show the next scheduled
+  review time if another item is due later. An active Study ahead pass can
+  finish its remaining future items before showing the retry action.
 - Objective items (`single`, `multi`, `truefalse`, `fill`): the user answers, the
   app auto-grades, reveals the explanation, and maps `correct → Good`,
   `wrong → Again`.

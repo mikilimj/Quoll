@@ -233,7 +233,7 @@ export function getStudyQueue(
     due,
     newItems: allowedNew,
     retryDue,
-    studyAhead: passComplete && !retryDue ? future.map(({ item }) => item) : [],
+    studyAhead: passComplete ? future.map(({ item }) => item) : [],
     nextDueAt: future[0]?.due ?? null,
   };
 }
