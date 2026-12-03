@@ -4,14 +4,22 @@ import { AxeBuilder } from "@axe-core/playwright";
 
 const example = new URL("../../shared/examples/quoll-example.csv", import.meta.url);
 
-async function importExample(page: Page) {
+async function importQuiz(page: Page, csv?: string) {
   await page.goto("./import");
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("World facts");
-  await page.getByLabel("Or paste CSV").fill(await readFile(example, "utf8"));
+  await page.getByLabel("Or paste CSV").fill(csv ?? await readFile(example, "utf8"));
   await page.getByRole("button", { name: "Preview import" }).click();
-  await expect(page.getByText("5 items")).toBeVisible();
   await page.getByRole("button", { name: "Import quiz" }).click();
   await expect(page.getByRole("heading", { name: "World facts", level: 1 })).toBeVisible();
+}
+
+function trueFalseQuiz(...questions: string[]) {
+  return ["type,question,correct", ...questions.map((question) => `truefalse,${question},true`)].join("\n");
+}
+
+async function answerTrueFalse(page: Page, answer: "True" | "False") {
+  await page.getByRole("radio", { name: answer, exact: true }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
 }
 
 async function backup(page: Page) {
@@ -57,19 +65,57 @@ test("a title edit preserves multiline accepted answers and tags", async ({ page
   });
 });
 
-test("a Study item due again while feedback is open records a fresh review", async ({ page }) => {
+test("reopening Study shuffles new questions and spaces repeats using saved progress", async ({ page }) => {
   await page.clock.install();
-  await importExample(page);
+  await importQuiz(page, trueFalseQuiz("A", "B", "C", "D"));
+  await page.evaluate(() => { Math.random = () => 0.99; });
   await page.getByRole("link", { name: "Study", exact: true }).click();
-  await page.getByRole("radio", { name: "Venus" }).check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  const prompt = page.getByRole("article").getByRole("heading", { level: 2 });
+  const next = page.getByRole("button", { name: "Continue" });
+  await expect(prompt).toHaveText("A");
+  await answerTrueFalse(page, "False");
+  await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
+  await page.clock.fastForward("02:00");
+  await next.click();
+  await expect(prompt).toHaveText("B");
+
+  await page.getByRole("link", { name: "World facts" }).click();
+  await page.reload();
+  await page.evaluate(() => { Math.random = () => 0.5; });
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  for (const question of ["D", "B", "C"]) {
+    await expect(prompt).toHaveText(question);
+    await answerTrueFalse(page, "True");
+    await next.click();
+  }
+  await expect(prompt).toHaveText("A");
+  await answerTrueFalse(page, "True");
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  const { cards, reviews } = JSON.parse((await backup(page)).toString());
+  expect(cards).toHaveLength(4);
+  expect(reviews).toHaveLength(5);
+  expect(reviews[4]).toMatchObject({ itemId: reviews[0].itemId, stateBefore: "Learning" });
+});
+
+test("a short quiz offers an explicit due retry after studying ahead", async ({ page }) => {
+  await page.clock.install();
+  await importQuiz(page, trueFalseQuiz("Only question"));
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  await answerTrueFalse(page, "True");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Study ahead" }).click();
+  await answerTrueFalse(page, "False");
   await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
   await page.clock.fastForward("02:00");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("radio", { name: "Mars" }).check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByRole("heading", { name: "Only question" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry a due question" }).click();
+  await expect(page.getByRole("heading", { name: "Only question" })).toBeVisible();
+  await answerTrueFalse(page, "True");
   await expect(page.getByText("Correct", { exact: true })).toBeVisible();
-  expect(JSON.parse((await backup(page)).toString()).reviews).toHaveLength(2);
+  expect(JSON.parse((await backup(page)).toString()).reviews).toMatchObject([
+    { source: "study" }, { source: "studyAhead" }, { source: "study" },
+  ]);
 });
 
 test("invalid rows block writes and the shipped five-type quiz imports", async ({ page }) => {
@@ -81,11 +127,12 @@ test("invalid rows block writes and the shipped five-type quiz imports", async (
   await expect(page.getByRole("button", { name: "Import quiz" })).toHaveCount(0);
   await page.getByRole("navigation").getByRole("link", { name: "Library" }).click();
   await expect(page.getByRole("heading", { name: "Your library is empty" })).toBeVisible();
-  await importExample(page);
+  await importQuiz(page);
+  await expect(page.locator("ol > li")).toHaveCount(5);
 });
 
 test("offline study persists and a backup restores quizzes and reviews into a fresh browser", async ({ page, context, browser }) => {
-  await importExample(page);
+  await importQuiz(page, trueFalseQuiz("Question one", "Question two"));
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise<void>((resolve) => {
@@ -96,8 +143,8 @@ test("offline study persists and a backup restores quizzes and reviews into a fr
   await context.setOffline(true);
   await page.reload();
   await page.getByRole("link", { name: "Study", exact: true }).click();
-  await page.getByRole("radio", { name: "Mars" }).check();
-  await page.getByRole("button", { name: "Check answer" }).click();
+  const studied = await page.getByRole("article").getByRole("heading").innerText();
+  await answerTrueFalse(page, "True");
   await expect(page.getByText("Correct", { exact: true })).toBeVisible();
   await page.goto(detailUrl);
   await expect(page.getByRole("heading", { name: "World facts", level: 1 })).toBeVisible();
@@ -118,14 +165,15 @@ test("offline study persists and a backup restores quizzes and reviews into a fr
     await other.goto(detailUrl);
     await expect(other.getByRole("heading", { name: "World facts", level: 1 })).toBeVisible();
     await other.getByRole("link", { name: "Study", exact: true }).click();
-    await expect(other.getByRole("heading", { name: /Which of these are prime/ })).toBeVisible();
+    const remaining = studied === "Question one" ? "Question two" : "Question one";
+    await expect(other.getByRole("heading", { name: remaining })).toBeVisible();
   } finally {
     await restored.close();
   }
 });
 
 test("only submitting a Test saves answered items and unanswered items affect the score", async ({ page }) => {
-  await importExample(page);
+  await importQuiz(page);
   await page.getByRole("link", { name: "Test", exact: true }).click();
   await page.getByRole("radio", { name: "Mars" }).check();
   const before = JSON.parse((await backup(page)).toString()) as { reviews: unknown[] };

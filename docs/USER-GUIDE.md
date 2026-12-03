@@ -24,6 +24,14 @@ offers **Continue**. For flashcards, choose **Reveal answer**, then rate how
 well you remembered it: Again, Hard, Good, or Easy. Spaced repetition schedules
 future reviews based on those results.
 
+When you reopen Study, Quoll uses the saved progress for each question. It
+starts with the oldest eligible review and shuffles new questions once per
+visit. Before a question repeats automatically, its review must be due and
+you must have answered three other distinct questions in that quiz. Reopening
+Study carries over up to three questions you answered in the last ten minutes
+for this spacing. If only recently answered questions are due, you can finish
+there or choose **Retry a due question**.
+
 The defaults are 20 new items and 200 reviews per day across the whole library.
 Change them and your timezone in **Settings**. A blank limit means unlimited;
 zero disables that category. When caught up, **Study ahead** lets you review

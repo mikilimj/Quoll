@@ -12,6 +12,8 @@ const stateNames = {
 const scheduler = fsrs({ request_retention: 0.9 });
 
 export const DEFAULT_DAILY_LIMITS = { newLimit: 20, reviewLimit: 200 } as const;
+export const STUDY_REPEAT_GAP = 3;
+const recentReviewWindowMs = 10 * 60 * 1000;
 
 export type StudySettings = {
   timeZone: string;
@@ -183,12 +185,24 @@ export function countDailyReviews(entries: readonly ReviewEntry[], timeZone: str
   return { newCards, reviews };
 }
 
+export function recentStudyItems(quizId: string, cards: readonly StoredCard[], now: Date) {
+  const cutoff = now.getTime();
+  return cards
+    .filter((card) => card.quizId === quizId)
+    .map(({ itemId, card }) => ({ itemId, reviewed: Date.parse(card.last_review ?? "") }))
+    .filter(({ reviewed }) => reviewed <= cutoff && cutoff - reviewed < recentReviewWindowMs)
+    .sort((a, b) => b.reviewed - a.reviewed)
+    .slice(0, STUDY_REPEAT_GAP)
+    .map(({ itemId }) => itemId);
+}
+
 export function getStudyQueue(
   quiz: Quiz,
   cards: readonly StoredCard[],
   reviews: readonly ReviewEntry[],
   settings: StudySettings,
   now: Date,
+  recentItems: readonly string[] = [],
 ) {
   const lookup = new Map(cards.filter(({ quizId }) => quizId === quiz.id).map((card) => [card.itemId, card]));
   const newItems: Item[] = [];
@@ -206,15 +220,20 @@ export function getStudyQueue(
   const cutoff = now.getTime();
   const future = scheduled.filter(({ dueTime }) => dueTime > cutoff);
   const counts = countDailyReviews(reviews, settings.timeZone, now);
-  const due = scheduled.filter(({ dueTime }) => dueTime <= cutoff)
-    .slice(0, remaining(settings.reviewLimit, counts.reviews))
+  const reviewSlots = remaining(settings.reviewLimit, counts.reviews);
+  const dueNow = scheduled.filter(({ dueTime }) => dueTime <= cutoff);
+  const due = dueNow.filter(({ item }) => !recentItems.includes(item.id))
+    .slice(0, reviewSlots)
     .map(({ item }) => item);
   const allowedNew = newItems.slice(0, remaining(settings.newLimit, counts.newCards));
+  const passComplete = due.length === 0 && allowedNew.length === 0;
+  const retryDue = passComplete && reviewSlots !== 0 ? dueNow[0]?.item : undefined;
 
   return {
     due,
     newItems: allowedNew,
-    studyAhead: due.length === 0 && allowedNew.length === 0 ? future.map(({ item }) => item) : [],
+    retryDue,
+    studyAhead: passComplete && !retryDue ? future.map(({ item }) => item) : [],
     nextDueAt: future[0]?.due ?? null,
   };
 }

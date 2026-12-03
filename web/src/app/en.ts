@@ -81,6 +81,8 @@ export const en = {
   ahead: "Study ahead",
   caughtUp: "You’re all caught up",
   noDue: "There are no more items available within your daily limits.",
+  recentQuestionsDue: "Only recently answered questions are due",
+  studyRetry: "Retry a due question",
   nextDue: "Next scheduled review",
   correct: "Correct",
   incorrect: "Incorrect",

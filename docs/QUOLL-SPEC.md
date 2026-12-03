@@ -502,7 +502,16 @@ Behaviour:
 
 ### 13.1 Study mode (FSRS review)
 
-- Shows due cards plus new cards up to the daily new limit.
+- Opening Study builds a fresh queue from saved per-item FSRS progress. The
+  oldest eligible due card takes priority. Each visit shuffles the items once
+  and uses that order for new cards and ties between equally due cards.
+- During a visit, an automatic repeat requires the due time to have arrived
+  and three other distinct items in the quiz to have been answered since the
+  last review. Opening Study seeds this rule with up to three of the quiz's
+  most recently reviewed items whose last review was less than ten minutes ago.
+- If all remaining due items are waiting for that gap and no more new items
+  are available, **Retry a due question** offers the oldest due item for an
+  explicit review within the daily review limit.
 - Objective items (`single`, `multi`, `truefalse`, `fill`): the user answers, the
   app auto-grades, reveals the explanation, and maps `correct → Good`,
   `wrong → Again`.

@@ -3,6 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 
 const example = new URL("../../shared/examples/quoll-example.csv", import.meta.url);
 
+async function reviewFirstExampleItem(page: Page) {
+  await page.evaluate(() => { Math.random = () => 0.99; });
+  await page.getByRole("link", { name: "Study", exact: true }).click();
+  await page.getByRole("radio", { name: "Mars" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+}
+
 async function chooseEmptyBackup(page: Page) {
   await page.getByLabel("Choose a JSON backup").setInputFiles({
     name: "empty-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
@@ -41,10 +49,7 @@ test("two browsers share quiz edits and keep independent study progress", async 
     const second = await secondBrowser.newPage();
     await second.goto(detail);
     await expect(second.getByRole("heading", { name: "Shared facts" })).toBeVisible();
-    await page.getByRole("link", { name: "Study", exact: true }).click();
-    await page.getByRole("radio", { name: "Mars" }).check();
-    await page.getByRole("button", { name: "Check answer" }).click();
-    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    await reviewFirstExampleItem(page);
     expect((await browserBackup(page)).reviews).toHaveLength(1);
     expect((await browserBackup(second)).reviews).toHaveLength(0);
 
@@ -83,10 +88,7 @@ test("a browser storage error leaves the shared library and local progress intac
   expect(created.ok()).toBeTruthy();
   const { id } = await created.json() as { id: string };
   await page.goto(`/quiz/${id}`);
-  await page.getByRole("link", { name: "Study", exact: true }).click();
-  await page.getByRole("radio", { name: "Mars" }).check();
-  await page.getByRole("button", { name: "Check answer" }).click();
-  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  await reviewFirstExampleItem(page);
   const before = await browserBackup(page);
   expect(before.cards).toHaveLength(1);
   expect(before.reviews).toHaveLength(1);
